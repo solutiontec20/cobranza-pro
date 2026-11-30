@@ -1,6 +1,6 @@
 import { inject, Service } from '@angular/core';
 import { FunctionsHttpError, SupabaseClient } from '@supabase/supabase-js';
-import { AuthRepository } from '../repositories/auth.repository';
+import { AuthRepository, AuthStateEvent } from '../repositories/auth.repository';
 import { SUPABASE } from '../supabase/supabase-client';
 import { AccessStatus, ChangePinInput, Profile } from '../models/profile.model';
 import { AppError, AppErrorCode } from '../errors/app-error';
@@ -53,6 +53,22 @@ export class SupabaseAuthRepository implements AuthRepository {
       return null;
     }
     return this.fetchProfile(user.id);
+  }
+
+  subscribeToAuthStateChanges(listener: (event: AuthStateEvent) => void): () => void {
+    const { data: { subscription } } = this.supabase.auth.onAuthStateChange((event) => {
+      if (
+        event === 'INITIAL_SESSION' ||
+        event === 'SIGNED_IN' ||
+        event === 'SIGNED_OUT' ||
+        event === 'TOKEN_REFRESHED' ||
+        event === 'USER_UPDATED'
+      ) {
+        listener(event);
+      }
+    });
+
+    return () => subscription.unsubscribe();
   }
 
   async currentAccessStatus(): Promise<AccessStatus> {

@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { Router } from '@angular/router';
 import { AccessStatus, Profile } from '../../core/models/profile.model';
-import { AUTH_REPOSITORY, AuthRepository } from '../../core/repositories/auth.repository';
+import { AUTH_REPOSITORY, AuthRepository, AuthStateEvent } from '../../core/repositories/auth.repository';
 import { AuthService } from './auth.service';
 
 describe('AuthService collector access monitoring', () => {
@@ -26,6 +26,8 @@ describe('AuthService collector access monitoring', () => {
     [K in keyof AuthRepository]: ReturnType<typeof vi.fn<AuthRepository[K]>>;
   };
   let navigate: ReturnType<typeof vi.fn>;
+  let authStateListener: ((event: AuthStateEvent) => void) | undefined;
+  let unsubscribeAuthState: () => void;
 
   beforeEach(() => {
     vi.useFakeTimers();
@@ -43,10 +45,19 @@ describe('AuthService collector access monitoring', () => {
     repository = {
       login: vi.fn<AuthRepository['login']>(),
       currentUser: vi.fn<AuthRepository['currentUser']>(),
+      subscribeToAuthStateChanges: vi.fn<AuthRepository['subscribeToAuthStateChanges']>((listener) => {
+        authStateListener = listener;
+        return () => undefined;
+      }),
       currentAccessStatus: vi.fn<AuthRepository['currentAccessStatus']>(),
       changePin: vi.fn<AuthRepository['changePin']>(),
       logout: vi.fn<AuthRepository['logout']>().mockResolvedValue(undefined),
     };
+    unsubscribeAuthState = vi.fn(() => undefined);
+    repository.subscribeToAuthStateChanges.mockImplementation((listener) => {
+      authStateListener = listener;
+      return unsubscribeAuthState;
+    });
     navigate = vi.fn().mockResolvedValue(true);
 
     TestBed.configureTestingModule({
@@ -71,6 +82,108 @@ describe('AuthService collector access monitoring', () => {
     await service.login(admin.dni, '123456');
 
     expect(repository.currentAccessStatus).not.toHaveBeenCalled();
+  });
+
+  it('does not trust a cached profile before the server-verified bootstrap', () => {
+    localStorage.setItem('cobranzapro_user', JSON.stringify(admin));
+    repository.currentUser.mockResolvedValue(null);
+    const service = TestBed.inject(AuthService);
+
+    expect(service.currentUser()).toBeNull();
+  });
+
+  it('restores a valid persisted Supabase session through the trusted profile lookup', async () => {
+    repository.currentUser.mockResolvedValue(admin);
+    const service = TestBed.inject(AuthService);
+
+    await service.initialize();
+
+    expect(repository.currentUser).toHaveBeenCalledOnce();
+    expect(service.currentUser()).toEqual(admin);
+  });
+
+  it('fails closed when no server-verified session exists or lookup fails', async () => {
+    const service = TestBed.inject(AuthService);
+    repository.currentUser.mockResolvedValue(null);
+    await service.initialize();
+    expect(service.isAuthenticated()).toBe(false);
+
+    TestBed.resetTestingModule();
+    repository.currentUser.mockRejectedValue(new Error('offline'));
+    TestBed.configureTestingModule({
+      providers: [AuthService, { provide: AUTH_REPOSITORY, useValue: repository }, { provide: Router, useValue: { navigate } }],
+    });
+    const failedService = TestBed.inject(AuthService);
+    await failedService.initialize();
+    expect(failedService.isAuthenticated()).toBe(false);
+  });
+
+  it('deduplicates concurrent initialization requests', async () => {
+    repository.currentUser.mockResolvedValue(admin);
+    const service = TestBed.inject(AuthService);
+
+    await Promise.all([service.initialize(), service.initialize(), service.initialize()]);
+
+    expect(repository.currentUser).toHaveBeenCalledOnce();
+  });
+
+  it('fails closed and waits for the latest verified profile after an auth event', async () => {
+    repository.currentUser.mockResolvedValue(admin);
+    const service = TestBed.inject(AuthService);
+    await service.initialize();
+    expect(service.isAdmin()).toBe(true);
+
+    let resolveCurrentUser!: (profile: Profile | null) => void;
+    repository.currentUser.mockReturnValue(new Promise((resolve) => (resolveCurrentUser = resolve)));
+    authStateListener?.('SIGNED_IN');
+    const readiness = service.initialize();
+    let readinessResolved = false;
+    void readiness.then(() => (readinessResolved = true));
+
+    expect(service.isAuthenticated()).toBe(false);
+    expect(service.isAdmin()).toBe(false);
+    await Promise.resolve();
+    expect(readinessResolved).toBe(false);
+
+    resolveCurrentUser(collector);
+    await readiness;
+
+    expect(service.isCollector()).toBe(true);
+    expect(service.isAdmin()).toBe(false);
+  });
+
+  it('clears the user immediately on sign-out and ignores a stale profile response', async () => {
+    let resolveCurrentUser!: (profile: Profile | null) => void;
+    repository.currentUser.mockReturnValue(new Promise((resolve) => (resolveCurrentUser = resolve)));
+    const service = TestBed.inject(AuthService);
+    const initialization = service.initialize();
+
+    authStateListener?.('SIGNED_OUT');
+    expect(service.currentUser()).toBeNull();
+    resolveCurrentUser(admin);
+    await initialization;
+
+    expect(service.currentUser()).toBeNull();
+  });
+
+  it.each(['INITIAL_SESSION', 'SIGNED_IN', 'TOKEN_REFRESHED', 'USER_UPDATED'] as const)(
+    'reconciles a trusted profile after %s', async (event) => {
+      const service = TestBed.inject(AuthService);
+      await service.initialize();
+      repository.currentUser.mockResolvedValue(admin);
+
+      authStateListener?.(event);
+      await vi.waitFor(() => expect(service.currentUser()).toEqual(admin));
+      expect(repository.currentUser).toHaveBeenCalledTimes(2);
+    },
+  );
+
+  it('unsubscribes from Supabase Auth when the service is destroyed', () => {
+    TestBed.inject(AuthService);
+
+    TestBed.resetTestingModule();
+
+    expect(unsubscribeAuthState).toHaveBeenCalledOnce();
   });
 
   it('logs a collector out when the server-side closing boundary is reached', async () => {
