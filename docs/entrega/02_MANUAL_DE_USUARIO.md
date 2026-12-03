@@ -6,8 +6,8 @@
 |---|---|
 | Organización cliente | ______________________________ |
 | Versión del sistema | ______________________________ |
-| Versión del manual | 0.3 |
-| Fecha | 26 de noviembre de 2026 |
+| Versión del manual | 0.4 |
+| Fecha | 3 de diciembre de 2026 |
 | Elaborado por | Equipo TI |
 | Revisado por | ______________________________ |
 | Aprobado por | ______________________________ |
@@ -25,6 +25,7 @@
 | 0.1 | 12/11/2026 | Primera versión del manual basada en las pantallas y operaciones implementadas | Equipo TI |
 | 0.2 | 26/11/2026 | Se incorporan Analíticas, Roles y permisos, horario configurable de cobradores, anulación de varios pagos y edición de préstamos tras anular sus pagos | Equipo TI |
 | 0.3 | 26/11/2026 | Se incorpora el estado de cuenta del préstamo en TXT para descargar o compartir por WhatsApp, correo o mensaje | Equipo TI |
+| 0.4 | 03/12/2026 | Se incorporan en Analíticas las tarjetas **Por cobrar** y **Pendiente del período** y la columna Por cobrar del detalle | Equipo TI |
 
 ### 1.2 Objetivo
 
@@ -369,15 +370,26 @@ El DNI no puede modificarse porque identifica el acceso. Un cobrador con cliente
 2. En **Período**, elija **Día**, **Semana**, **Mes**, **Año** o **Rango**. Con Día, Semana, Mes o Año indique una fecha de referencia y use las flechas para ver el período anterior o siguiente. Con Rango, complete **Desde** y **Hasta** (máximo 10 años).
 3. Si desea ver a un solo cobrador, elíjalo en **Cobrador**; la opción por defecto es **Todos los cobradores**.
 4. Revise los totales del período: **Utilidad neta**, **Cobranza recibida**, **Intereses cobrados**, **Préstamos desembolsados** y **Gastos operativos**.
-5. Consulte los gráficos de evolución y la tabla **Detalle del período**, que muestra los mismos valores en soles. Si el período es un solo día, los gráficos de evolución no se muestran.
-6. En **Rendimiento por cobrador** compare pagos, clientes atendidos, cobranza, intereses, desembolsos, gastos y utilidad de todos los cobradores. Use **Ver solo** para filtrar a uno y **Ver todos** para quitar el filtro.
-7. Si hubo gastos aprobados, revise **Gastos por categoría**.
+5. En **Cuotas del período** revise:
+   - **Por cobrar:** suma de las cuotas que vencen dentro del período. Si el período incluye días futuros, debajo se muestra cuánto de eso **ya venció hasta hoy**.
+   - **Pendiente del período:** lo que todavía falta cobrar de esas cuotas. Debajo se muestra cuánto se **cobró de esas cuotas**.
+6. Consulte los gráficos de evolución y la tabla **Detalle del período**, que muestra los mismos valores en soles y, además, la columna **Por cobrar** de cada fecha. Si el período es un solo día, los gráficos de evolución no se muestran.
+7. En **Rendimiento por cobrador** compare pagos, clientes atendidos, cobranza, intereses, desembolsos, gastos y utilidad de todos los cobradores. Use **Ver solo** para filtrar a uno y **Ver todos** para quitar el filtro.
+8. Si hubo gastos aprobados, revise **Gastos por categoría**.
 
 **Cómo leer las cifras:** todas son movimientos dentro del período elegido. La utilidad neta es el interés cobrado menos los gastos aprobados. Los viáticos entregados no se cuentan como gasto. Los saldos pendientes y la morosidad actual no están en esta pantalla: se consultan en el **Dashboard**.
 
-**Resultado esperado:** la pantalla muestra exactamente el período seleccionado. Si no hubo movimientos, aparece un aviso para elegir otra fecha, otro tipo de período o quitar el filtro de cobrador.
+**Cómo leer Por cobrar y Pendiente:**
 
-> **CAPTURA 21 — Analíticas con período y totales.** Capturar el selector de período, el filtro de cobrador y los cinco totales con datos ficticios. Archivo previsto: `docs/entrega/assets/manual/administrador/21-analiticas-totales.png`.
+- Solo se suman las cuotas que **vencen dentro del período**. Los atrasos de períodos anteriores no se suman al Por cobrar, aunque sus pagos sí aparecen en **Cobranza recibida**. Por eso la cobranza recibida puede ser mayor que lo cobrado de las cuotas del período, y no se muestra un porcentaje de cumplimiento.
+- **Cobrado de esas cuotas** incluye los pagos vigentes aplicados a ellas hasta el último día del período, incluso adelantos hechos antes. Los pagos anulados no cuentan.
+- En un período pasado, el pendiente queda fijo: muestra lo que faltaba al cierre de ese período, aunque después se haya cobrado. En un período con días futuros, el pendiente incluye cuotas que todavía no vencen.
+- Cuentan las cuotas de préstamos ya pagados. Un préstamo renovado cuenta solo hasta la fecha de inicio del préstamo que lo renovó. Los préstamos anulados y las cuotas reemplazadas por una edición del cronograma no cuentan.
+- Al filtrar por cobrador, las cuotas se asignan al cobrador que **hoy** tiene al cliente, mientras que los pagos quedan con el cobrador que los registró. Si una cartera se reasignó, el Por cobrar histórico aparece en el nuevo cobrador.
+
+**Resultado esperado:** la pantalla muestra exactamente el período seleccionado. Si no hubo movimientos ni cuotas por cobrar, aparece un aviso para elegir otra fecha, otro tipo de período o quitar el filtro de cobrador.
+
+> **CAPTURA 21 — Analíticas con período y totales.** Capturar el selector de período, el filtro de cobrador, los cinco totales y las tarjetas Por cobrar y Pendiente del período con datos ficticios. Archivo previsto: `docs/entrega/assets/manual/administrador/21-analiticas-totales.png`.
 
 > **CAPTURA 22 — Rendimiento por cobrador.** Capturar la tabla comparativa con el botón Ver solo visible. Archivo previsto: `docs/entrega/assets/manual/administrador/22-analiticas-cobradores.png`.
 
@@ -671,6 +683,8 @@ Indique fecha y hora, rol, módulo, acción realizada, mensaje exacto y una capt
 | Estado de cuenta | Resumen en texto del cronograma, pagos, pagado y saldo de un préstamo, para entregar al cliente |
 | Rol de acceso | Conjunto de permisos asignado a un administrador o supervisor |
 | Utilidad neta | Interés cobrado menos gastos operativos aprobados en el período |
+| Por cobrar | Suma de las cuotas que vencen dentro del período elegido en Analíticas |
+| Pendiente del período | Parte del Por cobrar que no se había cobrado al último día del período |
 | Anulación | Reversión trazable de un pago que conserva el registro original y su motivo |
 
 ---
@@ -695,6 +709,7 @@ Indique fecha y hora, rol, módulo, acción realizada, mensaje exacto y una capt
 - [ ] Resuelve una solicitud de corrección.
 - [ ] Exporta el Control diario con filtros.
 - [ ] Consulta Analíticas por período y por cobrador.
+- [ ] Explica la diferencia entre Por cobrar, Pendiente del período y Cobranza recibida.
 - [ ] Crea un rol, lo asigna y cambia el horario de cobradores con motivo.
 - [ ] Revisa viáticos, gastos y valida un cierre.
 

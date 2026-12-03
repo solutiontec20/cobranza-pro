@@ -212,8 +212,8 @@
       class="m-0 rounded-lg bg-surface-50 p-8 text-center text-sm text-surface-600 dark:bg-surface-800 dark:text-surface-300"
       data-testid="analytics-empty"
     >
-      No hay movimientos financieros en este período. Probá con otra fecha, otro tipo de período o
-      quitá el filtro de cobrador.
+      No hay movimientos financieros ni cuotas por cobrar en este período. Probá con otra fecha,
+      otro tipo de período o quitá el filtro de cobrador.
     </p>
   } @else {
     <section
@@ -274,6 +274,55 @@
         </p>
         <p class="metric-caption">Solo gastos aprobados; el viático entregado no es gasto</p>
       </p-card>
+    </section>
+
+    <section class="flex flex-col gap-3" aria-labelledby="analytics-scheduled-title">
+      <div>
+        <h2
+          id="analytics-scheduled-title"
+          class="m-0 text-lg font-bold text-surface-950 dark:text-surface-0"
+        >
+          Cuotas del período
+        </h2>
+        <p class="m-0 mt-0.5 text-xs text-surface-500 dark:text-surface-400">
+          Cuotas que vencen dentro del período y cuánto falta cobrar de ellas. Los atrasos de
+          períodos anteriores no se suman.
+        </p>
+      </div>
+      <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+        <p-card class="metric-card metric-card--blue">
+          <div class="flex items-center gap-3">
+            <span class="metric-icon"><i class="pi pi-calendar" aria-hidden="true"></i></span>
+            <span class="metric-label">Por cobrar</span>
+          </div>
+          <p class="metric-value" data-testid="kpi-scheduled">
+            {{ store.totals().scheduledAmount | penCurrency }}
+          </p>
+          <p class="metric-caption" data-testid="kpi-scheduled-caption">
+            @if (store.includesFutureDays()) {
+              Vencido hasta hoy: {{ store.totals().scheduledDueToDate | penCurrency }}
+            } @else {
+              Suma de las cuotas que vencen en el período
+            }
+          </p>
+        </p-card>
+
+        <p-card class="metric-card metric-card--orange">
+          <div class="flex items-center gap-3">
+            <span class="metric-icon"><i class="pi pi-hourglass" aria-hidden="true"></i></span>
+            <span class="metric-label">Pendiente del período</span>
+          </div>
+          <p class="metric-value metric-value--accent" data-testid="kpi-scheduled-pending">
+            {{ store.totals().scheduledPending | penCurrency }}
+          </p>
+          <p class="metric-caption" data-testid="kpi-scheduled-collected">
+            Cobrado de esas cuotas: {{ store.totals().scheduledCollected | penCurrency }}.
+            @if (store.includesFutureDays()) {
+              Incluye cuotas que aún no vencen.
+            }
+          </p>
+        </p-card>
+      </div>
     </section>
 
     @if (showEvolution()) {
@@ -494,7 +543,8 @@
             Detalle del período
           </h2>
           <p class="m-0 mt-0.5 text-xs text-surface-500 dark:text-surface-400">
-            Mismos valores que los gráficos, en soles peruanos.
+            Mismos valores que los gráficos y las cuotas por cobrar de cada fecha, en soles
+            peruanos.
           </p>
         </div>
         <div
@@ -503,13 +553,14 @@
           aria-labelledby="analytics-table-title"
           tabindex="0"
         >
-          <table class="w-full min-w-[40rem] border-collapse text-sm" data-testid="detail-table">
+          <table class="w-full min-w-[46rem] border-collapse text-sm" data-testid="detail-table">
             <caption class="sr-only">
-              Cobranza, intereses, desembolsos, gastos y utilidad neta por período
+              Por cobrar, cobranza, intereses, desembolsos, gastos y utilidad neta por período
             </caption>
             <thead>
               <tr class="text-left text-xs text-surface-600 dark:text-surface-300">
                 <th scope="col" class="px-4 py-2 font-semibold">Período</th>
+                <th scope="col" class="px-4 py-2 text-right font-semibold">Por cobrar</th>
                 <th scope="col" class="px-4 py-2 text-right font-semibold">Cobranza</th>
                 <th scope="col" class="px-4 py-2 text-right font-semibold">Intereses</th>
                 <th scope="col" class="px-4 py-2 text-right font-semibold">Desembolsos</th>
@@ -523,6 +574,7 @@
                   <th scope="row" class="px-4 py-2 text-left font-medium whitespace-nowrap">
                     {{ rangeOf(point) }}
                   </th>
+                  <td class="px-4 py-2 text-right">{{ point.scheduledAmount | penCurrency }}</td>
                   <td class="px-4 py-2 text-right">{{ point.collectedAmount | penCurrency }}</td>
                   <td class="px-4 py-2 text-right">{{ point.interestCollected | penCurrency }}</td>
                   <td class="px-4 py-2 text-right">{{ point.loanDisbursements | penCurrency }}</td>
@@ -536,6 +588,9 @@
             <tfoot class="tabular-nums">
               <tr class="border-t-2 border-surface-300 font-bold dark:border-surface-600">
                 <th scope="row" class="px-4 py-2 text-left">Total del período</th>
+                <td class="px-4 py-2 text-right">
+                  {{ store.totals().scheduledAmount | penCurrency }}
+                </td>
                 <td class="px-4 py-2 text-right">
                   {{ store.totals().collectedAmount | penCurrency }}
                 </td>

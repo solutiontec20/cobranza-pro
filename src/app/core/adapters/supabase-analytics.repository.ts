@@ -98,6 +98,9 @@ export class SupabaseAnalyticsRepository implements AnalyticsRepository {
       operatingExpenses: Number(row.operating_expenses),
       netProfit: Number(row.net_profit),
       paymentsCount: Number(row.payments_count),
+      scheduledAmount: Number(row.scheduled_amount),
+      scheduledDueToDate: Number(row.scheduled_due_to_date),
+      scheduledCollected: Number(row.scheduled_collected),
     };
   }
 

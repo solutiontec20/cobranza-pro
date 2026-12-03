@@ -1000,6 +1000,9 @@ export type Database = {
           net_profit: number;
           operating_expenses: number;
           payments_count: number;
+          scheduled_amount: number;
+          scheduled_collected: number;
+          scheduled_due_to_date: number;
         }[];
       };
       admin_create_collector_profile: {

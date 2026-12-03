@@ -1,6 +1,6 @@
 # Propuesta: indicador «Por cobrar» en Analíticas
 
-**Estado:** pendiente de aprobación del cliente
+**Estado:** aprobada por el cliente el 3 de diciembre de 2026 (las siete decisiones de la sección 4); firmas pendientes
 
 | Campo | Información |
 |---|---|
@@ -61,13 +61,15 @@ Marque **Acepta** o escriba el cambio deseado.
 
 | N.° | Tema | Propuesta | Acepta |
 |---:|---|---|:---:|
-| 1 | Qué cuotas cuentan | Solo las que **vencen dentro del período**. Los atrasos de períodos anteriores no se suman al «Por cobrar», pero sí se cuentan si se pagan | ☐ |
-| 2 | Préstamos ya pagados | **Sí cuentan** en períodos pasados: sus cuotas vencieron y eran esperadas | ☐ |
-| 3 | Préstamos renovados | Se cuentan **solo hasta la fecha de la renovación**. Después, su saldo pasa al préstamo nuevo y volver a contarlo duplicaría la cifra | ☐ |
-| 4 | Préstamos anulados | **No cuentan**: se revierte su desembolso y nunca debieron cobrarse | ☐ |
-| 5 | Períodos con días futuros | Mostrar lo programado del período completo y, debajo, **cuánto de eso ya venció hasta hoy**. Ejemplo: en un mes en curso, el total del mes y lo vencido al día de hoy | ☐ |
-| 6 | Cronograma editado | Se usa **el cronograma vigente**; las cuotas reemplazadas por una edición no cuentan | ☐ |
-| 7 | Porcentaje de cumplimiento | **No incluirlo** en esta versión (ver nota de la sección 2) | ☐ |
+| 1 | Qué cuotas cuentan | Solo las que **vencen dentro del período**. Los atrasos de períodos anteriores no se suman al «Por cobrar», pero sí se cuentan si se pagan | ☑ |
+| 2 | Préstamos ya pagados | **Sí cuentan** en períodos pasados: sus cuotas vencieron y eran esperadas | ☑ |
+| 3 | Préstamos renovados | Se cuentan **solo hasta la fecha de la renovación**. Después, su saldo pasa al préstamo nuevo y volver a contarlo duplicaría la cifra | ☑ |
+| 4 | Préstamos anulados | **No cuentan**: se revierte su desembolso y nunca debieron cobrarse | ☑ |
+| 5 | Períodos con días futuros | Mostrar lo programado del período completo y, debajo, **cuánto de eso ya venció hasta hoy**. Ejemplo: en un mes en curso, el total del mes y lo vencido al día de hoy | ☑ |
+| 6 | Cronograma editado | Se usa **el cronograma vigente**; las cuotas reemplazadas por una edición no cuentan | ☑ |
+| 7 | Porcentaje de cumplimiento | **No incluirlo** en esta versión (ver nota de la sección 2) | ☑ |
+
+> **Nota de implementación (decisión 3):** la fecha de la renovación es la fecha de inicio del préstamo nuevo, no la fecha en que se registró la renovación en el sistema. Así, una renovación registrada días después no duplica las cuotas de esos días.
 
 ## 5. Limitación conocida
 
