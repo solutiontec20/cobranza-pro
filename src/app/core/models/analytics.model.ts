@@ -31,6 +31,15 @@ export interface AnalyticsFinancialPoint {
   operatingExpenses: number;
   netProfit: number;
   paymentsCount: number;
+  /** "Por cobrar": installments of the current schedule that fall due inside the bucket. */
+  scheduledAmount: number;
+  /** Part of `scheduledAmount` already due on today's Lima date. */
+  scheduledDueToDate: number;
+  /**
+   * Collected on those same installments by the end of the whole requested range, not of the
+   * bucket, so the buckets add up to the period figure and a past period stays fixed.
+   */
+  scheduledCollected: number;
 }
 
 export interface AnalyticsFinancialTotals {
@@ -40,6 +49,11 @@ export interface AnalyticsFinancialTotals {
   operatingExpenses: number;
   netProfit: number;
   paymentsCount: number;
+  scheduledAmount: number;
+  scheduledDueToDate: number;
+  scheduledCollected: number;
+  /** "Pendiente del período": what is still missing from `scheduledAmount`, never below zero. */
+  scheduledPending: number;
 }
 
 /** How one collector performed inside the range. */

@@ -105,7 +105,8 @@ export function shiftReferenceDate(
 
 /**
  * Adds every flow of the window. All indicators of the series are flows (movements that
- * happened inside each bucket), so adding them is meaningful. Never use this for state
+ * happened inside each bucket), so adding them is meaningful; `scheduledCollected` is measured at
+ * the end of the whole range precisely so that it adds up too. Never use this for state
  * indicators such as outstanding balance, which are snapshots at the end of a period.
  */
 export function summarizeSeries(
@@ -113,6 +114,8 @@ export function summarizeSeries(
 ): AnalyticsFinancialTotals {
   const total = (pick: (point: AnalyticsFinancialPoint) => number) =>
     roundMoney(points.reduce((sum, point) => sum + pick(point), 0));
+  const scheduledAmount = total((point) => point.scheduledAmount);
+  const scheduledCollected = total((point) => point.scheduledCollected);
 
   return {
     collectedAmount: total((point) => point.collectedAmount),
@@ -121,10 +124,14 @@ export function summarizeSeries(
     operatingExpenses: total((point) => point.operatingExpenses),
     netProfit: total((point) => point.netProfit),
     paymentsCount: points.reduce((sum, point) => sum + point.paymentsCount, 0),
+    scheduledAmount,
+    scheduledDueToDate: total((point) => point.scheduledDueToDate),
+    scheduledCollected,
+    scheduledPending: Math.max(0, roundMoney(scheduledAmount - scheduledCollected)),
   };
 }
 
-/** True when at least one bucket has any financial movement. */
+/** True when at least one bucket has any financial movement or installment falling due. */
 export function hasFinancialActivity(points: readonly AnalyticsFinancialPoint[]): boolean {
   return points.some(
     (point) =>
@@ -133,7 +140,9 @@ export function hasFinancialActivity(points: readonly AnalyticsFinancialPoint[])
       point.loanDisbursements !== 0 ||
       point.operatingExpenses !== 0 ||
       point.netProfit !== 0 ||
-      point.paymentsCount !== 0,
+      point.paymentsCount !== 0 ||
+      point.scheduledAmount !== 0 ||
+      point.scheduledCollected !== 0,
   );
 }
 

@@ -21,6 +21,9 @@ const points: AnalyticsFinancialPoint[] = [
     operatingExpenses: 5,
     netProfit: 15,
     paymentsCount: 3,
+    scheduledAmount: 100,
+    scheduledDueToDate: 100,
+    scheduledCollected: 70,
   },
   {
     bucketStart: '2026-11-22',
@@ -31,6 +34,9 @@ const points: AnalyticsFinancialPoint[] = [
     operatingExpenses: 0,
     netProfit: 0,
     paymentsCount: 0,
+    scheduledAmount: 0,
+    scheduledDueToDate: 0,
+    scheduledCollected: 0,
   },
 ];
 
@@ -243,10 +249,27 @@ describe('AnalyticsStore', () => {
       operatingExpenses: 5,
       netProfit: 15,
       paymentsCount: 3,
+      scheduledAmount: 100,
+      scheduledDueToDate: 100,
+      scheduledCollected: 70,
+      scheduledPending: 30,
     });
     expect(store.hasActivity()).toBe(true);
     expect(store.collectors()).toEqual(collectors);
     expect(store.categories()).toEqual(categories);
+  });
+
+  it('flags a period that reaches past today, so the amount already due can be shown', () => {
+    store.setReferenceDate('2020-03-15');
+    store.setPreset('month');
+    expect(store.includesFutureDays()).toBe(false);
+
+    store.setReferenceDate('2099-03-15');
+    expect(store.includesFutureDays()).toBe(true);
+
+    store.goToToday();
+    store.setPreset('day');
+    expect(store.includesFutureDays()).toBe(false);
   });
 
   it('reports no activity when nothing moved on the selected day', async () => {
@@ -259,6 +282,9 @@ describe('AnalyticsStore', () => {
         operatingExpenses: 0,
         netProfit: 0,
         paymentsCount: 0,
+        scheduledAmount: 0,
+        scheduledDueToDate: 0,
+        scheduledCollected: 0,
       },
     ]);
     repository.getCollectorPerformance.mockResolvedValue([]);

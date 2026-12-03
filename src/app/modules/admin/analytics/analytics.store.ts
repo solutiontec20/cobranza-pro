@@ -110,6 +110,11 @@ export class AnalyticsStore {
   });
 
   readonly totals = computed(() => summarizeSeries(this.series()));
+  /**
+   * The period reaches past today, so "Por cobrar" also shows how much of it is already due
+   * (approved decision 5). Evaluated when the period changes, like the queries.
+   */
+  readonly includesFutureDays = computed(() => this.range().end > currentLimaDate());
   readonly hasActivity = computed(
     () =>
       hasFinancialActivity(this.series()) ||

@@ -56,6 +56,9 @@ describe('SupabaseAnalyticsRepository', () => {
           operating_expenses: '5.50',
           net_profit: '14.55',
           payments_count: 4,
+          scheduled_amount: '120.40',
+          scheduled_due_to_date: '60.20',
+          scheduled_collected: '90.10',
         },
       ],
       error: null,
@@ -79,6 +82,9 @@ describe('SupabaseAnalyticsRepository', () => {
         operatingExpenses: 5.5,
         netProfit: 14.55,
         paymentsCount: 4,
+        scheduledAmount: 120.4,
+        scheduledDueToDate: 60.2,
+        scheduledCollected: 90.1,
       },
     ]);
   });

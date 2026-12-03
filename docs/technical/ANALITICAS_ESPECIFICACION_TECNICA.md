@@ -199,6 +199,29 @@ Aplicar el mismo filtro de fechas a todos los KPI generaría resultados financie
 Antes de implementar nuevos indicadores históricos, el cliente debe aprobar si cada KPI representa
 un flujo del periodo o una fotografía al cierre.
 
+### 7.3 Por cobrar y Pendiente del período (aprobado)
+
+Definición aprobada en `docs/entrega/04_PROPUESTA_INDICADOR_POR_COBRAR.md` e implementada en la
+migración `20261203182856_analytics_scheduled_receivables.sql`. Es un flujo por fecha de
+vencimiento, no un saldo:
+
+```text
+Por cobrar   = cuotas vigentes con vencimiento dentro del periodo
+Cobrado      = pagos contabilizados aplicados a esas cuotas con fecha de negocio <= fin del periodo
+Pendiente    = Por cobrar - Cobrado (nunca menor a cero)
+Vencido hoy  = parte del Por cobrar con vencimiento <= hoy (Lima), visible si el periodo tiene días futuros
+```
+
+- `admin_analytics_series` devuelve por tramo `scheduled_amount`, `scheduled_due_to_date` y
+  `scheduled_collected`. El cobrado se mide al fin del **rango pedido**, no del tramo, para que los
+  tramos sumen el total del periodo y un periodo pasado no cambie.
+- Préstamos pagados cuentan; anulados no; cuotas reemplazadas no; un préstamo renovado cuenta hasta
+  la fecha de inicio del préstamo que lo reemplazó (no `closed_at`, porque las renovaciones suelen
+  registrarse días después).
+- El filtro por cobrador usa el cobrador actual del cliente (limitación aceptada).
+- La función pasó a `SECURITY DEFINER` con las mismas verificaciones de rol y permiso: con RLS por
+  fila, un año de cuotas tardaba segundos.
+
 ## 8. Periodos
 
 La primera versión conservará el comportamiento ya definido por la serie financiera:
