@@ -63,6 +63,7 @@ libpeerconnection.log
 .DS_Store
 Thumbs.db
 Desktop.ini
+.wrangler/
 supabase/.temp/
 supabase/.branches/
 .codegraph/
