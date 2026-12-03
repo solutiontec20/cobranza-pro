@@ -22,6 +22,9 @@ function point(overrides: Partial<AnalyticsFinancialPoint> = {}): AnalyticsFinan
     operatingExpenses: 0,
     netProfit: 0,
     paymentsCount: 0,
+    scheduledAmount: 0,
+    scheduledDueToDate: 0,
+    scheduledCollected: 0,
     ...overrides,
   };
 }
@@ -147,7 +150,15 @@ describe('date validation', () => {
 describe('summarizeSeries', () => {
   it('adds every flow of the window and rounds to cents', () => {
     const totals = summarizeSeries([
-      point({ collectedAmount: 100.1, interestCollected: 20.1, netProfit: 15.1, paymentsCount: 2 }),
+      point({
+        collectedAmount: 100.1,
+        interestCollected: 20.1,
+        netProfit: 15.1,
+        paymentsCount: 2,
+        scheduledAmount: 120.1,
+        scheduledDueToDate: 120.1,
+        scheduledCollected: 90.1,
+      }),
       point({
         bucketStart: '2026-11-02',
         bucketEnd: '2026-11-02',
@@ -157,6 +168,8 @@ describe('summarizeSeries', () => {
         operatingExpenses: 5,
         netProfit: -4.8,
         paymentsCount: 1,
+        scheduledAmount: 0.2,
+        scheduledCollected: 0.1,
       }),
     ]);
 
@@ -167,6 +180,10 @@ describe('summarizeSeries', () => {
       operatingExpenses: 5,
       netProfit: 10.3,
       paymentsCount: 3,
+      scheduledAmount: 120.3,
+      scheduledDueToDate: 120.1,
+      scheduledCollected: 90.2,
+      scheduledPending: 30.1,
     });
   });
 
@@ -178,7 +195,17 @@ describe('summarizeSeries', () => {
       operatingExpenses: 0,
       netProfit: 0,
       paymentsCount: 0,
+      scheduledAmount: 0,
+      scheduledDueToDate: 0,
+      scheduledCollected: 0,
+      scheduledPending: 0,
     });
+  });
+
+  it('never reports a negative pending amount', () => {
+    expect(
+      summarizeSeries([point({ scheduledAmount: 50, scheduledCollected: 50.01 })]).scheduledPending,
+    ).toBe(0);
   });
 });
 
@@ -191,6 +218,10 @@ describe('hasFinancialActivity', () => {
   it('is true as soon as one bucket has a movement, including a reversal', () => {
     expect(hasFinancialActivity([point(), point({ loanDisbursements: -50 })])).toBe(true);
     expect(hasFinancialActivity([point({ paymentsCount: 1 })])).toBe(true);
+  });
+
+  it('is true when installments fall due even if nobody paid', () => {
+    expect(hasFinancialActivity([point({ scheduledAmount: 120 })])).toBe(true);
   });
 });
 

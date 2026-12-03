@@ -8,7 +8,7 @@ select set_config(
 set local timezone to 'America/Lima';
 create extension if not exists pgtap with schema extensions;
 
-select plan(26);
+select plan(34);
 
 -- Every fixture date lives in 2031 so the local seed data can never leak into the totals.
 insert into auth.users (id, email) values
@@ -139,6 +139,140 @@ insert into public.cash_expenses (
   'e7000000-0000-0000-0000-000000000003', 'e1000000-0000-0000-0000-000000000003',
   '2031-03-10', 'tolls', 7.00, 'pending', 'e1000000-0000-0000-0000-000000000003'
 );
+
+-- "Por cobrar" fixtures (docs/entrega/04_PROPUESTA_INDICADOR_POR_COBRAR.md). They live in May
+-- and June 2031, apart from the totals asserted above, and belong to collector C, except one
+-- customer that starts with collector A and is reassigned after paying.
+insert into auth.users (id, email) values
+  ('e1000000-0000-0000-0000-000000000005', 'analytics.collector-c@test.local');
+
+insert into public.profiles (id, dni, full_name, role, active) values
+  ('e1000000-0000-0000-0000-000000000005', '95000005', 'Analytics Collector C', 'collector', true);
+
+insert into public.customers (id, document_number, full_name, collector_id, created_by, active)
+values
+  ('e2000000-0000-0000-0000-000000000003', '96000003', 'Analytics Renewed Client',
+   'e1000000-0000-0000-0000-000000000005', 'e1000000-0000-0000-0000-000000000001', true),
+  ('e2000000-0000-0000-0000-000000000004', '96000004', 'Analytics Paid Client',
+   'e1000000-0000-0000-0000-000000000005', 'e1000000-0000-0000-0000-000000000001', true),
+  ('e2000000-0000-0000-0000-000000000005', '96000005', 'Analytics Voided Client',
+   'e1000000-0000-0000-0000-000000000005', 'e1000000-0000-0000-0000-000000000001', true),
+  ('e2000000-0000-0000-0000-000000000006', '96000006', 'Analytics Edited Client',
+   'e1000000-0000-0000-0000-000000000005', 'e1000000-0000-0000-0000-000000000001', true),
+  ('e2000000-0000-0000-0000-000000000007', '96000007', 'Analytics Current Client',
+   'e1000000-0000-0000-0000-000000000005', 'e1000000-0000-0000-0000-000000000001', true),
+  ('e2000000-0000-0000-0000-000000000008', '96000008', 'Analytics Reassigned Client',
+   'e1000000-0000-0000-0000-000000000003', 'e1000000-0000-0000-0000-000000000001', true);
+
+-- Weekly loans: installment n falls due on started_on + 7n.
+insert into public.loans (
+  id, customer_id, principal_amount, interest_rate_percent, total_amount, disbursed_amount,
+  installment_count, frequency, started_on, first_due_on, status, created_by, closed_at,
+  close_reason
+) values
+  -- Renewed in business terms on 2031-05-19 (its successor's start) but registered on 06-10.
+  ('e3000000-0000-0000-0000-000000000003', 'e2000000-0000-0000-0000-000000000003',
+   80.00, 25.0000, 100.00, 80.00, 4, 'weekly', '2031-05-05', '2031-05-12', 'renewed',
+   'e1000000-0000-0000-0000-000000000001', '2031-06-10 15:00:00+00', 'renewed'),
+  ('e3000000-0000-0000-0000-000000000005', 'e2000000-0000-0000-0000-000000000004',
+   80.00, 25.0000, 100.00, 80.00, 2, 'weekly', '2031-05-05', '2031-05-12', 'paid',
+   'e1000000-0000-0000-0000-000000000001', '2031-05-06 15:00:00+00', 'paid'),
+  ('e3000000-0000-0000-0000-000000000006', 'e2000000-0000-0000-0000-000000000005',
+   40.00, 0, 40.00, 40.00, 1, 'weekly', '2031-05-05', '2031-05-12', 'voided',
+   'e1000000-0000-0000-0000-000000000001', '2031-05-06 15:00:00+00', 'test void'),
+  ('e3000000-0000-0000-0000-000000000007', 'e2000000-0000-0000-0000-000000000006',
+   35.00, 0, 35.00, 35.00, 1, 'weekly', '2031-05-05', '2031-05-12', 'active',
+   'e1000000-0000-0000-0000-000000000001', null, null),
+  ('e3000000-0000-0000-0000-000000000009', 'e2000000-0000-0000-0000-000000000008',
+   20.00, 0, 20.00, 20.00, 1, 'weekly', '2031-05-05', '2031-05-12', 'active',
+   'e1000000-0000-0000-0000-000000000001', null, null);
+
+insert into public.loans (
+  id, customer_id, previous_loan_id, principal_amount, interest_rate_percent, total_amount,
+  disbursed_amount, installment_count, frequency, started_on, first_due_on, status, created_by
+) values
+  ('e3000000-0000-0000-0000-000000000004', 'e2000000-0000-0000-0000-000000000003',
+   'e3000000-0000-0000-0000-000000000003', 100.00, 20.0000, 120.00, 50.00, 2, 'weekly',
+   '2031-05-19', '2031-05-26', 'active', 'e1000000-0000-0000-0000-000000000001'),
+  -- Relative to today, to split what is already due from what is not.
+  ('e3000000-0000-0000-0000-000000000008', 'e2000000-0000-0000-0000-000000000007', null,
+   50.00, 20.0000, 60.00, 50.00, 2, 'weekly', (now() at time zone 'America/Lima')::date - 8,
+   (now() at time zone 'America/Lima')::date - 1, 'active',
+   'e1000000-0000-0000-0000-000000000001');
+
+insert into public.installments (id, loan_id, installment_number, due_date, scheduled_amount)
+values
+  ('e4000000-0000-0000-0000-000000000003', 'e3000000-0000-0000-0000-000000000003', 1, '2031-05-12', 25.00),
+  ('e4000000-0000-0000-0000-000000000004', 'e3000000-0000-0000-0000-000000000003', 2, '2031-05-19', 25.00),
+  ('e4000000-0000-0000-0000-000000000005', 'e3000000-0000-0000-0000-000000000003', 3, '2031-05-26', 25.00),
+  ('e4000000-0000-0000-0000-000000000006', 'e3000000-0000-0000-0000-000000000003', 4, '2031-06-02', 25.00),
+  ('e4000000-0000-0000-0000-000000000007', 'e3000000-0000-0000-0000-000000000004', 1, '2031-05-26', 60.00),
+  ('e4000000-0000-0000-0000-000000000008', 'e3000000-0000-0000-0000-000000000004', 2, '2031-06-02', 60.00),
+  ('e4000000-0000-0000-0000-000000000009', 'e3000000-0000-0000-0000-000000000005', 1, '2031-05-12', 50.00),
+  ('e4000000-0000-0000-0000-000000000010', 'e3000000-0000-0000-0000-000000000005', 2, '2031-05-19', 50.00),
+  ('e4000000-0000-0000-0000-000000000011', 'e3000000-0000-0000-0000-000000000006', 1, '2031-05-12', 40.00),
+  ('e4000000-0000-0000-0000-000000000012', 'e3000000-0000-0000-0000-000000000007', 1, '2031-05-12', 35.00),
+  ('e4000000-0000-0000-0000-000000000014', 'e3000000-0000-0000-0000-000000000009', 1, '2031-05-12', 20.00),
+  ('e4000000-0000-0000-0000-000000000015', 'e3000000-0000-0000-0000-000000000008', 1,
+   (now() at time zone 'America/Lima')::date - 1, 30.00),
+  ('e4000000-0000-0000-0000-000000000016', 'e3000000-0000-0000-0000-000000000008', 2,
+   (now() at time zone 'America/Lima')::date + 6, 30.00);
+
+-- Replaced by a schedule edit: it must not count.
+insert into public.installments (
+  id, loan_id, installment_number, due_date, scheduled_amount, superseded_at, superseded_by,
+  supersession_reason
+) values (
+  'e4000000-0000-0000-0000-000000000013', 'e3000000-0000-0000-0000-000000000007', 2,
+  '2031-05-19', 35.00, '2031-05-08 15:00:00+00', 'e1000000-0000-0000-0000-000000000001',
+  'test schedule edit'
+);
+
+insert into public.payments (
+  id, loan_id, collector_id, amount, payment_method, status, business_date, paid_at, created_by
+) values
+  -- Advance payment of the whole paid loan, before its installments fall due.
+  ('e5000000-0000-0000-0000-000000000006', 'e3000000-0000-0000-0000-000000000005',
+   'e1000000-0000-0000-0000-000000000005', 100.00, 'cash', 'posted', '2031-05-06',
+   '2031-05-06 15:00:00+00', 'e1000000-0000-0000-0000-000000000005'),
+  ('e5000000-0000-0000-0000-000000000007', 'e3000000-0000-0000-0000-000000000003',
+   'e1000000-0000-0000-0000-000000000005', 25.00, 'cash', 'posted', '2031-05-12',
+   '2031-05-12 15:00:00+00', 'e1000000-0000-0000-0000-000000000005'),
+  -- Pays part of the 05-19 installment one day late.
+  ('e5000000-0000-0000-0000-000000000008', 'e3000000-0000-0000-0000-000000000003',
+   'e1000000-0000-0000-0000-000000000005', 10.00, 'cash', 'posted', '2031-05-20',
+   '2031-05-20 15:00:00+00', 'e1000000-0000-0000-0000-000000000005'),
+  ('e5000000-0000-0000-0000-000000000009', 'e3000000-0000-0000-0000-000000000004',
+   'e1000000-0000-0000-0000-000000000005', 60.00, 'cash', 'posted', '2031-06-03',
+   '2031-06-03 15:00:00+00', 'e1000000-0000-0000-0000-000000000005'),
+  ('e5000000-0000-0000-0000-000000000010', 'e3000000-0000-0000-0000-000000000007',
+   'e1000000-0000-0000-0000-000000000005', 35.00, 'cash', 'posted', '2031-05-12',
+   '2031-05-12 15:00:00+00', 'e1000000-0000-0000-0000-000000000005'),
+  -- Registered by collector A before the customer moved to collector C.
+  ('e5000000-0000-0000-0000-000000000011', 'e3000000-0000-0000-0000-000000000009',
+   'e1000000-0000-0000-0000-000000000003', 20.00, 'cash', 'posted', '2031-05-12',
+   '2031-05-12 15:00:00+00', 'e1000000-0000-0000-0000-000000000003');
+
+insert into public.payment_allocations (payment_id, installment_id, amount) values
+  ('e5000000-0000-0000-0000-000000000006', 'e4000000-0000-0000-0000-000000000009', 50.00),
+  ('e5000000-0000-0000-0000-000000000006', 'e4000000-0000-0000-0000-000000000010', 50.00),
+  ('e5000000-0000-0000-0000-000000000007', 'e4000000-0000-0000-0000-000000000003', 25.00),
+  ('e5000000-0000-0000-0000-000000000008', 'e4000000-0000-0000-0000-000000000004', 10.00),
+  ('e5000000-0000-0000-0000-000000000009', 'e4000000-0000-0000-0000-000000000007', 60.00),
+  ('e5000000-0000-0000-0000-000000000010', 'e4000000-0000-0000-0000-000000000012', 35.00),
+  ('e5000000-0000-0000-0000-000000000011', 'e4000000-0000-0000-0000-000000000014', 20.00);
+
+update public.payments
+set
+  status = 'voided',
+  voided_at = '2031-05-13 00:00:00+00',
+  voided_by = 'e1000000-0000-0000-0000-000000000001',
+  void_reason = 'test void'
+where id = 'e5000000-0000-0000-0000-000000000010';
+
+update public.customers
+set collector_id = 'e1000000-0000-0000-0000-000000000005'
+where id = 'e2000000-0000-0000-0000-000000000008';
 
 -- 1-6: privileges
 select ok(
@@ -326,7 +460,85 @@ select results_eq(
   'The expense breakdown can be filtered by collector'
 );
 
--- 24: supervisors are allowed
+-- 24-31: "Por cobrar", "Cobrado de esas cuotas" and what is already due
+select results_eq(
+  $$
+    select scheduled_amount, scheduled_collected
+    from public.admin_analytics_series('2031-05-12', '2031-05-12', 'day')
+  $$,
+  $$ values (130.00::numeric, 95.00::numeric) $$,
+  'Paid loans and advance payments count; voided loans and voided payments do not'
+);
+select results_eq(
+  $$
+    select scheduled_amount, scheduled_collected
+    from public.admin_analytics_series('2031-05-19', '2031-05-19', 'day')
+  $$,
+  $$ values (75.00::numeric, 50.00::numeric) $$,
+  'A past day ignores replaced installments and stays fixed when they are paid later'
+);
+select results_eq(
+  $$
+    select scheduled_amount, scheduled_collected
+    from public.admin_analytics_series('2031-05-26', '2031-05-26', 'day')
+  $$,
+  $$ values (60.00::numeric, 0.00::numeric) $$,
+  'A renewed loan stops counting after the start of the loan that replaced it'
+);
+select results_eq(
+  $$
+    select scheduled_amount, scheduled_due_to_date, scheduled_collected
+    from public.admin_analytics_series('2031-05-01', '2031-05-31', 'month')
+  $$,
+  $$ values (265.00::numeric, 0.00::numeric, 155.00::numeric) $$,
+  'A future month adds its installments and what was collected on them, none of it due yet'
+);
+select results_eq(
+  $$
+    select bucket_start, scheduled_amount, scheduled_collected
+    from public.admin_analytics_series('2031-05-01', '2031-06-30', 'month')
+  $$,
+  $$ values
+    ('2031-05-01'::date, 265.00::numeric, 215.00::numeric),
+    ('2031-06-01'::date, 60.00::numeric, 0.00::numeric)
+  $$,
+  'Collections are measured at the end of the whole range, so the buckets add up to it'
+);
+select results_eq(
+  $$
+    select collected_amount, scheduled_amount, scheduled_collected
+    from public.admin_analytics_series(
+      '2031-05-01', '2031-05-31', 'month', 'e1000000-0000-0000-0000-000000000003'
+    )
+  $$,
+  $$ values (20.00::numeric, 0.00::numeric, 0.00::numeric) $$,
+  'A payment stays with the collector who registered it'
+);
+select results_eq(
+  $$
+    select collected_amount, scheduled_amount, scheduled_collected
+    from public.admin_analytics_series(
+      '2031-05-01', '2031-05-31', 'month', 'e1000000-0000-0000-0000-000000000005'
+    )
+  $$,
+  $$ values (135.00::numeric, 265.00::numeric, 155.00::numeric) $$,
+  'Installments follow the current collector of a reassigned customer'
+);
+select results_eq(
+  $$
+    select sum(scheduled_amount), sum(scheduled_due_to_date)
+    from public.admin_analytics_series(
+      (now() at time zone 'America/Lima')::date - 1,
+      (now() at time zone 'America/Lima')::date + 6,
+      'day',
+      'e1000000-0000-0000-0000-000000000005'
+    )
+  $$,
+  $$ values (60.00::numeric, 30.00::numeric) $$,
+  'Only installments due up to today count as already due'
+);
+
+-- 32: supervisors are allowed
 set local request.jwt.claim.sub = 'e1000000-0000-0000-0000-000000000002';
 select is(
   (select count(*) from public.admin_analytics_series('2031-03-10', '2031-03-10', 'day')),
@@ -334,7 +546,7 @@ select is(
   'Supervisors may view the same analytics'
 );
 
--- 25-26: collectors are rejected
+-- 33-34: collectors are rejected
 set local request.jwt.claim.sub = 'e1000000-0000-0000-0000-000000000003';
 select throws_ok(
   $$ select * from public.admin_analytics_series('2031-03-10', '2031-03-10', 'day') $$,

@@ -38,6 +38,9 @@ const points: AnalyticsFinancialPoint[] = [
     operatingExpenses: 5,
     netProfit: 15,
     paymentsCount: 2,
+    scheduledAmount: 0,
+    scheduledDueToDate: 0,
+    scheduledCollected: 0,
   },
 ];
 

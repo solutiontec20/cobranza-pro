@@ -56,6 +56,9 @@ const activeDay: Scenario = {
       operating_expenses: 5,
       net_profit: 15,
       payments_count: 2,
+      scheduled_amount: 150,
+      scheduled_due_to_date: 150,
+      scheduled_collected: 100,
     },
   ],
   collectors: [
@@ -98,10 +101,18 @@ const quietDay: Scenario = {
       operating_expenses: 0,
       net_profit: 0,
       payments_count: 0,
+      scheduled_amount: 0,
+      scheduled_due_to_date: 0,
+      scheduled_collected: 0,
     },
   ],
   collectors: [],
   categories: [],
+};
+
+const unpaidDay: Scenario = {
+  ...quietDay,
+  series: [{ ...quietDay.series[0], scheduled_amount: 200, scheduled_due_to_date: 200 }],
 };
 
 /** Answers the three analytics RPCs and records every call they receive. */
@@ -193,6 +204,21 @@ test.describe('analíticas', () => {
 
     await expect(page.getByTestId('analytics-empty')).toBeVisible();
     await expect(page.getByTestId('kpi-net-profit')).toHaveCount(0);
+  });
+
+  test('un día con cuotas sin pagos muestra lo que había por cobrar y lo pendiente', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await prepareResponsiveSmoke(page, adminProfile);
+    await stubAnalytics(page, unpaidDay);
+
+    await page.goto('/admin/analiticas');
+
+    await expect(page.getByTestId('kpi-scheduled')).toContainText('200.00');
+    await expect(page.getByTestId('kpi-scheduled-pending')).toContainText('200.00');
+    await expect(page.getByTestId('kpi-scheduled-collected')).toContainText('0.00');
+    await expect(page.getByTestId('analytics-empty')).toHaveCount(0);
   });
 
   test('semana, mes y año consultan exactamente su rango', async ({ page }) => {
