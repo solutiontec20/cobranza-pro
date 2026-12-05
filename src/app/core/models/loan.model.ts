@@ -123,6 +123,21 @@ export interface LoanDetail {
   payments: LoanPaymentRecord[];
 }
 
+/** One loan of a client, with the amounts paid by posted payments (voided ones never count). */
+export interface ClientLoanSummary {
+  id: string;
+  status: LoanStatus;
+  startedOn: string;
+  principal: number;
+  totalAmount: number;
+  installmentCount: number;
+  frequency: LoanFrequency;
+  paidAmount: number;
+  remainingAmount: number;
+  previousLoanId: string | null;
+  createdAt: string;
+}
+
 export interface CreateLoanInput {
   clientId: string;
   principal: number;

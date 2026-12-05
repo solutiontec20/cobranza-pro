@@ -2,6 +2,7 @@ import { InjectionToken } from '@angular/core';
 import {
   BulkVoidLoanPaymentsInput,
   BulkVoidLoanPaymentsResult,
+  ClientLoanSummary,
   CreateLoanInput,
   Loan,
   LoanClientOption,
@@ -29,6 +30,9 @@ export interface LoanRepository {
   getSchedule(loanId: string): Promise<LoanInstallment[]>;
 
   getDetail(loanId: string): Promise<LoanDetail>;
+
+  /** Every loan of a client (renewed, paid and voided included), newest first. */
+  listClientLoans(clientId: string, abortSignal?: AbortSignal): Promise<ClientLoanSummary[]>;
 
   create(input: CreateLoanInput): Promise<Loan>;
 

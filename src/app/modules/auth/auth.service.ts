@@ -1,6 +1,7 @@
 import { DOCUMENT } from '@angular/common';
 import { DestroyRef, Service, computed, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
+import { Observable, Subject } from 'rxjs';
 import { AppError } from '../../core/errors/app-error';
 import { ChangePinInput, Profile } from '../../core/models/profile.model';
 import { AUTH_REPOSITORY, AuthStateEvent } from '../../core/repositories/auth.repository';
@@ -18,6 +19,7 @@ export class AuthService {
 
   private readonly _currentUser = signal<Profile | null>(null);
   private readonly _collectorAccessClosed = signal(false);
+  private readonly profileVerifiedSubject = new Subject<Profile>();
   private accessTimer: ReturnType<typeof setTimeout> | null = null;
   private accessCheck: Promise<boolean> | null = null;
   private accessVerifiedUntil = 0;
@@ -28,6 +30,11 @@ export class AuthService {
   private readonly unsubscribeAuthState: () => void;
 
   readonly currentUser = this._currentUser.asReadonly();
+  /**
+   * Emits every time the server confirms the current session's active profile, including a
+   * same-user re-verification that leaves `currentUser` unchanged (tab focus, hourly refresh).
+   */
+  readonly profileVerified$: Observable<Profile> = this.profileVerifiedSubject.asObservable();
   readonly collectorAccessClosed = this._collectorAccessClosed.asReadonly();
   readonly isAuthenticated = computed(() => this._currentUser() !== null);
   readonly mustChangePin = computed(() => this._currentUser()?.mustChangePin === true);
@@ -54,14 +61,17 @@ export class AuthService {
 
   constructor() {
     this.removeStoredProfile();
-    this.unsubscribeAuthState = this.authRepo.subscribeToAuthStateChanges((event) => {
-      this.handleAuthStateChange(event);
-    });
+    this.unsubscribeAuthState = this.authRepo.subscribeToAuthStateChanges(
+      (event, sessionUserId) => {
+        this.handleAuthStateChange(event, sessionUserId);
+      },
+    );
     this.document.addEventListener('visibilitychange', this.refreshWhenVisible);
     this.destroyRef.onDestroy(() => {
       this.document.removeEventListener('visibilitychange', this.refreshWhenVisible);
       this.clearAccessMonitoring();
       this.unsubscribeAuthState();
+      this.profileVerifiedSubject.complete();
     });
   }
 
@@ -200,14 +210,17 @@ export class AuthService {
     await this.router.navigate(['/login'], { queryParams: { accessClosed: '1' } });
   }
 
-  private handleAuthStateChange(event: AuthStateEvent): void {
+  private handleAuthStateChange(event: AuthStateEvent, sessionUserId: string | null): void {
     if (event === 'SIGNED_OUT') {
       this.clearAuthState();
       return;
     }
 
     const generation = ++this.authGeneration;
-    this.saveUser(null);
+    // supabase-js re-emits SIGNED_IN whenever the tab becomes visible (and TOKEN_REFRESHED every
+    // hour) for the same session: keep showing that already verified user while the profile is
+    // checked again. Any other identity is dropped at once. Guards wait for the check either way.
+    if (this._currentUser()?.id !== sessionUserId) this.saveUser(null);
     this.eventReconciliation = new Promise<void>((resolve) => {
       queueMicrotask(() => {
         void this.reconcileUser(generation).then(resolve);
@@ -226,12 +239,17 @@ export class AuthService {
   }
 
   private async reconcileUser(generation: number): Promise<void> {
+    let verified: Profile | null;
     try {
       const profile = await this.authRepo.currentUser();
-      if (generation === this.authGeneration) this.saveUser(profile?.active ? profile : null);
+      verified = profile?.active ? profile : null;
     } catch {
-      if (generation === this.authGeneration) this.saveUser(null);
+      verified = null;
     }
+
+    if (generation !== this.authGeneration) return;
+    this.saveUser(verified);
+    if (verified) this.profileVerifiedSubject.next(verified);
   }
 
   private removeStoredProfile(): void {

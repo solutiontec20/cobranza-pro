@@ -32,6 +32,10 @@ import { SkeletonModule } from 'primeng/skeleton';
 import { TableModule } from 'primeng/table';
 import { TagModule } from 'primeng/tag';
 import {
+  buildClientLoanHistory,
+  ClientLoanHistoryRow,
+} from '../../../../core/calculations/client-loan-history';
+import {
   filterInstallments,
   filterPayments,
   InstallmentStatusFilter,
@@ -57,7 +61,9 @@ import {
 import { EsDate } from '../../../../shared/pipes/es-date';
 import { AccessControlService } from '../../../../core/services/access-control.service';
 import { PenCurrency } from '../../../../shared/pipes/pen-currency';
+import { ClientLoanHistory } from '../../../../shared/ui/client-loan-history/client-loan-history';
 import { LoanStatementActions } from '../../../../shared/ui/loan-statement-actions/loan-statement-actions';
+import { ClientLoanHistoryStore } from '../../../loan-history/client-loan-history.store';
 import {
   calculateLoanPaymentSummary,
   calculateLoanSummary,
@@ -133,6 +139,7 @@ const emptyRenewModel = (principal = 100): RenewFormModel => ({
   imports: [
     ButtonModule,
     CheckboxModule,
+    ClientLoanHistory,
     DialogModule,
     EsDate,
     FormField,
@@ -148,11 +155,13 @@ const emptyRenewModel = (principal = 100): RenewFormModel => ({
     TableModule,
     TagModule,
   ],
+  providers: [ClientLoanHistoryStore],
   templateUrl: `./loan-detail.html`,
 })
 export default class LoanDetailPage implements OnChanges {
   protected readonly store = inject(LoansStore);
   protected readonly access = inject(AccessControlService);
+  protected readonly loanHistory = inject(ClientLoanHistoryStore);
   private readonly router = inject(Router);
   private readonly messageService = inject(MessageService);
 
@@ -176,6 +185,11 @@ export default class LoanDetailPage implements OnChanges {
     const detail = this.store.selectedDetail();
     return detail?.loan.id === this.loanId() ? detail : null;
   });
+  protected readonly loanHistoryRows = computed(() =>
+    buildClientLoanHistory(this.loanHistory.loans(), this.detail()?.loan ?? null),
+  );
+  protected readonly loanHistoryLink = (row: ClientLoanHistoryRow): string[] | null =>
+    row.viewing ? null : ['/admin/prestamos', row.id];
   protected readonly firstCollectionDate = computed(
     () => this.detail()?.installments[0]?.dueDate ?? null,
   );
@@ -461,6 +475,13 @@ export default class LoanDetailPage implements OnChanges {
       ? this.remainingBalance()
       : result.remainingBalance;
   });
+
+  constructor() {
+    this.loanHistory.track(() => {
+      const detail = this.detail();
+      return detail ? { clientId: detail.client.id, viewingLoanId: detail.loan.id } : null;
+    });
+  }
 
   ngOnChanges(changes: SimpleChanges): void {
     if (changes['loanId']) void this.store.loadDetail(this.loanId());

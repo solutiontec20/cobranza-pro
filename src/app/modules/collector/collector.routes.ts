@@ -37,6 +37,11 @@ export const COLLECTOR_ROUTES: Routes = [
         title: 'Detalle de Cliente | CobranzaPro',
       },
       {
+        path: 'cliente/:id/prestamo/:loanId',
+        loadComponent: () => import('./client-detail/client-detail'),
+        title: 'Préstamo anterior | CobranzaPro',
+      },
+      {
         path: 'cierre-caja',
         loadComponent: () => import('./cash-closure/cash-closure'),
         title: 'Cierre de caja | CobranzaPro',
@@ -49,4 +54,3 @@ export const COLLECTOR_ROUTES: Routes = [
     ],
   },
 ];
-
