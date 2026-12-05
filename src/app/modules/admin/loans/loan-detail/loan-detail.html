@@ -876,6 +876,14 @@
         />
       }
     </section>
+
+    <app-client-loan-history
+      [rows]="loanHistoryRows()"
+      [linkFor]="loanHistoryLink"
+      [loading]="loanHistory.loading()"
+      [error]="loanHistory.error()"
+      (retry)="loanHistory.reload()"
+    />
   } @else {
     <section
       class="rounded-xl border border-dashed border-surface bg-surface-0 px-6 py-12 text-center dark:bg-surface-900"

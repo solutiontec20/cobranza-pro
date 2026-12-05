@@ -53,6 +53,81 @@ describe('SupabaseLoanRepository', () => {
     expect(order).toHaveBeenCalledWith('installment_number', { ascending: true });
   });
 
+  it('lists every loan of a client, newest first, with amounts paid by posted payments only', async () => {
+    order.mockResolvedValue({
+      data: [
+        {
+          id: 'loan-2',
+          status: 'active',
+          started_on: '2026-12-04',
+          principal_amount: 400,
+          total_amount: 480,
+          installment_count: 4,
+          frequency: 'weekly',
+          previous_loan_id: 'loan-1',
+          created_at: '2026-12-04T15:00:00Z',
+          payments: [
+            { amount: 120, status: 'posted' },
+            { amount: 999, status: 'voided' },
+          ],
+        },
+        {
+          id: 'loan-1',
+          status: 'renewed',
+          started_on: '2026-11-01',
+          principal_amount: '300.00',
+          total_amount: '360.00',
+          installment_count: 24,
+          frequency: 'daily',
+          previous_loan_id: null,
+          created_at: '2026-11-01T15:00:00Z',
+          payments: [{ amount: '360.00', status: 'posted' }],
+        },
+      ],
+      error: null,
+    });
+
+    await expect(repository.listClientLoans('customer-1')).resolves.toEqual([
+      {
+        id: 'loan-2',
+        status: 'active',
+        startedOn: '2026-12-04',
+        principal: 400,
+        totalAmount: 480,
+        installmentCount: 4,
+        frequency: 'weekly',
+        paidAmount: 120,
+        remainingAmount: 360,
+        previousLoanId: 'loan-1',
+        createdAt: '2026-12-04T15:00:00Z',
+      },
+      {
+        id: 'loan-1',
+        status: 'renewed',
+        startedOn: '2026-11-01',
+        principal: 300,
+        totalAmount: 360,
+        installmentCount: 24,
+        frequency: 'daily',
+        paidAmount: 360,
+        remainingAmount: 0,
+        previousLoanId: null,
+        createdAt: '2026-11-01T15:00:00Z',
+      },
+    ]);
+    expect(from).toHaveBeenCalledWith('loans');
+    expect(eq).toHaveBeenCalledWith('customer_id', 'customer-1');
+    expect(order).toHaveBeenCalledWith('created_at', { ascending: false });
+  });
+
+  it('reports a translated error when the loan history cannot be loaded', async () => {
+    order.mockResolvedValue({ data: null, error: { code: 'XX000', message: 'boom' } });
+
+    await expect(repository.listClientLoans('customer-1')).rejects.toThrow(
+      'No se pudo cargar el historial de préstamos del cliente.',
+    );
+  });
+
   it('maps a paginated loan summary without loading unbounded related rows', async () => {
     rpc.mockResolvedValue({
       data: [

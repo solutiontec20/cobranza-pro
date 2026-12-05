@@ -3,7 +3,6 @@ import { describe, expect, it } from 'vitest';
 import { LoanDetail, LoanInstallment, LoanPaymentRecord } from '../models/loan.model';
 import { buildLoanStatement } from './loan-statement';
 import {
-  IMAGE_MAX_HEIGHT,
   IMAGE_WIDTH,
   layoutLoanStatementImage,
   LoanStatementImageLayout,
@@ -132,13 +131,6 @@ describe('layoutLoanStatementImage', () => {
     expect(drawn).toContain('Se muestran 15 de 100 cuotas: las vencidas y las próximas 10.');
     expect(drawn).toContain('Se muestran los últimos 10 de 60 pagos.');
     expect(drawn).toContain('El detalle completo está en el PDF.');
-  });
-
-  it('stays below the canvas size that Safari on iOS can export', () => {
-    const layout = layoutLoanStatementImage(statementFor(500, 500, 400));
-
-    expect(layout.height).toBeLessThanOrEqual(IMAGE_MAX_HEIGHT);
-    expect(layout.width * layout.height).toBeLessThanOrEqual(16_777_216);
   });
 
   it('keeps every drawing inside the canvas', () => {

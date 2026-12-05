@@ -40,6 +40,14 @@ const currentEntry: CollectorPortfolioEntry = {
   todayOutstandingAmount: 0,
 };
 
+const fiveDaysOverdueEntry: CollectorPortfolioEntry = {
+  ...overdueEntry,
+  customerId: 'customer-4',
+  dni: '49012345',
+  fullName: 'Rosa Quispe',
+  overdueDays: 5,
+};
+
 const noLoanEntry: CollectorPortfolioEntry = {
   ...overdueEntry,
   customerId: 'customer-3',
@@ -91,10 +99,14 @@ describe('CollectionDashboardStore', () => {
     expect(repository.listPortfolio).toHaveBeenCalledTimes(1);
   });
 
-  it('marks a client with more than 5 overdue days as defaulted', async () => {
+  it('marks a client as defaulted only after more than 5 overdue days', async () => {
+    repository.listPortfolio.mockResolvedValue([overdueEntry, fiveDaysOverdueEntry]);
     await store.load();
-    const client = store.clients().find((c) => c.id === 'customer-1');
-    expect(client?.risk).toBe('defaulted');
+
+    expect(store.clients().map((client) => [client.id, client.risk])).toEqual([
+      ['customer-1', 'defaulted'],
+      ['customer-4', 'warning'],
+    ]);
   });
 
   it('marks an up-to-date client as current and a loan-less client as paid', async () => {
@@ -106,7 +118,8 @@ describe('CollectionDashboardStore', () => {
     expect(noLoan?.loanStatus).toBe('PAID');
   });
 
-  it('filters defaulted clients', async () => {
+  it('filters defaulted clients, leaving out a client with exactly 5 overdue days', async () => {
+    repository.listPortfolio.mockResolvedValue([overdueEntry, fiveDaysOverdueEntry]);
     await store.load();
     store.setFilter('DEFAULTED');
     expect(store.filteredClients().map((c) => c.id)).toEqual(['customer-1']);

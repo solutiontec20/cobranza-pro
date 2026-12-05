@@ -25,6 +25,7 @@ export const routes: Routes = [
     loadComponent: () => import('./shell/app-shell'),
     canActivate: [authGuard],
     canActivateChild: [authGuard],
+    data: { destroyInjectorsOnLeave: true },
     providers: [
       CorrectionRequestsStore,
       AccessControlService,

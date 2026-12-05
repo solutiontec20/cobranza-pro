@@ -273,12 +273,20 @@ export class LoansStore {
 
     try {
       await this.repository.voidPayment(input);
-      const [page, detail] = await Promise.all([
-        this.repository.listPage(this.pageQuery()),
-        this.repository.getDetail(input.loanId),
-      ]);
-      this.applyPage(page);
-      this.selectedDetail.set(detail);
+
+      try {
+        const [page, detail] = await Promise.all([
+          this.repository.listPage(this.pageQuery()),
+          this.repository.getDetail(input.loanId),
+        ]);
+        this.applyPage(page);
+        this.selectedDetail.set(detail);
+      } catch (error) {
+        this.error.set(
+          `El pago se anuló, pero no se pudo actualizar la información. ${this.messageFrom(error, '')}`.trim(),
+        );
+      }
+
       return true;
     } catch (error) {
       this.error.set(this.messageFrom(error, 'No se pudo anular el pago.'));

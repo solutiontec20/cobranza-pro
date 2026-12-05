@@ -84,6 +84,28 @@
 
     <!-- Loan summary -->
     @if (loan()) {
+      @if (readOnly()) {
+        <div
+          role="status"
+          class="flex flex-col gap-3 rounded-xl border border-primary-200 bg-primary-50 p-4 text-sm text-primary-900 sm:flex-row sm:items-center sm:justify-between dark:border-primary-800 dark:bg-primary-950/40 dark:text-primary-100"
+        >
+          <p class="m-0">
+            <i class="pi pi-history mr-2" aria-hidden="true"></i>
+            Estás viendo un préstamo anterior de este cliente. Es solo de consulta: no se pueden
+            registrar pagos ni enviar solicitudes.
+          </p>
+          <a
+            pButton
+            severity="secondary"
+            variant="outlined"
+            size="small"
+            class="shrink-0 justify-center"
+            [routerLink]="['/cobrador/cliente', id()]"
+          >
+            Ver préstamo actual
+          </a>
+        </div>
+      }
       <div
         class="rounded-xl border border-surface-200 bg-surface-0 shadow-sm dark:border-surface-700 dark:bg-surface-900"
       >
@@ -162,7 +184,7 @@
           </div>
         </dl>
 
-        @if (loan()!.status === 'active' && loan()!.balance > 0) {
+        @if (canRegisterPayment()) {
           <div class="border-t border-surface-200 p-5 dark:border-surface-700">
             <button
               pButton
@@ -182,7 +204,7 @@
           </div>
         }
 
-        @if (loan()!.status === 'active') {
+        @if (loan()!.status === 'active' && !readOnly()) {
           <section
             class="border-t border-surface-200 p-5 dark:border-surface-700"
             aria-labelledby="correction-requests-title"
@@ -256,7 +278,7 @@
               <i class="pi pi-plus-circle"></i> CREAR NUEVO PRÉSTAMO
             </button>
           </div>
-        } @else if (client()?.risk === 'defaulted') {
+        } @else if (client()?.risk === 'defaulted' && !readOnly()) {
           <div class="border-t border-surface-200 p-5 dark:border-surface-700">
             <p-message severity="warn" styleClass="w-full">
               Este cliente es moroso (más de 5 días de atraso) y no puede renovar ni recibir un
@@ -531,7 +553,7 @@
                     </div>
                   }
                 </dl>
-                @if (pago.status === 'posted') {
+                @if (pago.status === 'posted' && canRequestPaymentVoid()) {
                   <button
                     pButton
                     type="button"
@@ -580,7 +602,7 @@
                     />
                   </td>
                   <td class="text-right">
-                    @if (pago.status === 'posted') {
+                    @if (pago.status === 'posted' && canRequestPaymentVoid()) {
                       <button
                         pButton
                         type="button"
@@ -607,6 +629,25 @@
             (onPageChange)="changePaymentPage($event)"
           />
         }
+      </div>
+
+      <app-client-loan-history
+        [rows]="loanHistoryRows()"
+        [linkFor]="loanHistoryLink"
+        [loading]="loanHistory.loading()"
+        [error]="loanHistory.error()"
+        (retry)="loanHistory.reload()"
+      />
+    } @else if (pastLoanNotFound()) {
+      <div
+        role="alert"
+        class="rounded-xl border border-dashed border-surface-300 bg-surface-0 p-8 text-center dark:border-surface-600 dark:bg-surface-900"
+      >
+        <i class="pi pi-search mb-3 text-4xl text-surface-400" aria-hidden="true"></i>
+        <p class="text-surface-600 dark:text-surface-400">
+          No se encontró ese préstamo para este cliente.
+        </p>
+        <a pButton class="mt-4" [routerLink]="['/cobrador/cliente', id()]">Ver préstamo actual</a>
       </div>
     } @else {
       <div

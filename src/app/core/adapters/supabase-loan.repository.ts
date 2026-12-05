@@ -6,6 +6,7 @@ import { AppError } from '../errors/app-error';
 import {
   BulkVoidLoanPaymentsInput,
   BulkVoidLoanPaymentsResult,
+  ClientLoanSummary,
   CreateLoanInput,
   Loan,
   LoanClientOption,
@@ -331,6 +332,65 @@ export class SupabaseLoanRepository implements LoanRepository {
       installments,
       payments,
     };
+  }
+
+  async listClientLoans(clientId: string, abortSignal?: AbortSignal): Promise<ClientLoanSummary[]> {
+    let request = this.supabase
+      .from('loans')
+      .select(
+        `
+        id,
+        status,
+        started_on,
+        principal_amount,
+        total_amount,
+        installment_count,
+        frequency,
+        previous_loan_id,
+        created_at,
+        payments (
+          amount,
+          status
+        )
+      `,
+      )
+      .eq('customer_id', clientId)
+      .order('created_at', { ascending: false });
+
+    if (abortSignal) {
+      request = request.abortSignal(abortSignal);
+    }
+
+    const { data, error } = await request;
+
+    if (error) {
+      throw this.toAppError(error, 'No se pudo cargar el historial de préstamos del cliente.');
+    }
+
+    return (data ?? []).map((row) => {
+      const totalAmount = Number(row.total_amount);
+      const { paidAmount, remainingBalance } = calculateLoanPaymentSummary(
+        totalAmount,
+        (row.payments ?? []).map((payment) => ({
+          amount: Number(payment.amount),
+          status: payment.status,
+        })),
+      );
+
+      return {
+        id: row.id,
+        status: row.status,
+        startedOn: row.started_on,
+        principal: Number(row.principal_amount),
+        totalAmount,
+        installmentCount: Number(row.installment_count),
+        frequency: row.frequency,
+        paidAmount,
+        remainingAmount: remainingBalance,
+        previousLoanId: row.previous_loan_id,
+        createdAt: row.created_at,
+      };
+    });
   }
 
   // ==========================================================

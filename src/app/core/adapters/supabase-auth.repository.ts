@@ -55,8 +55,10 @@ export class SupabaseAuthRepository implements AuthRepository {
     return this.fetchProfile(user.id);
   }
 
-  subscribeToAuthStateChanges(listener: (event: AuthStateEvent) => void): () => void {
-    const { data: { subscription } } = this.supabase.auth.onAuthStateChange((event) => {
+  subscribeToAuthStateChanges(
+    listener: (event: AuthStateEvent, sessionUserId: string | null) => void,
+  ): () => void {
+    const { data: { subscription } } = this.supabase.auth.onAuthStateChange((event, session) => {
       if (
         event === 'INITIAL_SESSION' ||
         event === 'SIGNED_IN' ||
@@ -64,7 +66,7 @@ export class SupabaseAuthRepository implements AuthRepository {
         event === 'TOKEN_REFRESHED' ||
         event === 'USER_UPDATED'
       ) {
-        listener(event);
+        listener(event, session?.user.id ?? null);
       }
     });
 

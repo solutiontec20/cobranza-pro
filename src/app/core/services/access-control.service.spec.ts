@@ -1,5 +1,6 @@
 import { computed, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { Subject } from 'rxjs';
 import { AppError } from '../errors/app-error';
 import { AccessContext } from '../models/access-control.model';
 import { Profile } from '../models/profile.model';
@@ -33,11 +34,13 @@ function profile(overrides: Partial<Profile> = {}): Profile {
 describe('AccessControlService', () => {
   const currentUser = signal<Profile | null>(null);
   const getCurrentContext = vi.fn<() => Promise<AccessContext>>();
+  let profileVerified: Subject<Profile>;
   let service: AccessControlService;
 
   beforeEach(() => {
     currentUser.set(profile());
     getCurrentContext.mockReset().mockResolvedValue(context());
+    profileVerified = new Subject<Profile>();
 
     TestBed.configureTestingModule({
       providers: [
@@ -49,6 +52,7 @@ describe('AccessControlService', () => {
             currentUser,
             isAdmin: computed(() => currentUser()?.role === 'admin'),
             isSupervisor: computed(() => currentUser()?.role === 'supervisor'),
+            profileVerified$: profileVerified.asObservable(),
           },
         },
       ],
@@ -97,6 +101,18 @@ describe('AccessControlService', () => {
 
     expect(service.can('dashboard.view')).toBe(true);
     expect(service.can('clients.view')).toBe(false);
+    expect(getCurrentContext).toHaveBeenCalledTimes(2);
+  });
+
+  it('revalidates the permissions every time the same administrator is verified again', async () => {
+    await service.ensureLoaded();
+    getCurrentContext.mockResolvedValue(context({ permissions: ['dashboard.view'] }));
+
+    // A same-user TOKEN_REFRESHED keeps the session user, so only this signal reaches the service.
+    profileVerified.next(profile());
+
+    await vi.waitFor(() => expect(service.can('clients.view')).toBe(false));
+    expect(service.can('dashboard.view')).toBe(true);
     expect(getCurrentContext).toHaveBeenCalledTimes(2);
   });
 

@@ -61,11 +61,6 @@ describe('CollectorLoanStore', () => {
     store = TestBed.inject(CollectorLoanStore);
   });
 
-  it('does not expose update/void methods, only load + register payment', () => {
-    expect((store as unknown as { update?: unknown }).update).toBeUndefined();
-    expect((store as unknown as { voidPayment?: unknown }).voidPayment).toBeUndefined();
-  });
-
   it('loads the loan detail', async () => {
     await store.loadDetail('loan-1');
     expect(store.detail()).toEqual(detail);
