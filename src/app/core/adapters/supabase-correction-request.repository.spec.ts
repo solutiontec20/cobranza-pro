@@ -189,6 +189,33 @@ describe('SupabaseCorrectionRequestRepository', () => {
     });
   });
 
+  it('explains that a loan with posted payments cannot be edited when resolving an edit request', async () => {
+    rpc.mockResolvedValueOnce({
+      data: null,
+      error: {
+        code: '22023',
+        message: 'Loans with posted payments cannot be updated',
+        details: null,
+        hint: null,
+      },
+    });
+
+    await expect(
+      repository.resolveEdit({
+        requestId: 'request-1',
+        principal: 300,
+        interestRate: 20,
+        frequency: 'daily',
+        installmentCount: 30,
+        startedOn: '2026-10-31',
+        reason: 'El capital acordado era de 300 soles.',
+      }),
+    ).rejects.toMatchObject({
+      code: 'VALIDATION',
+      message: 'No se puede editar el préstamo mientras tenga pagos vigentes.',
+    });
+  });
+
   it('explains when the correction-request migration is missing from the current environment', async () => {
     rpc.mockResolvedValueOnce({
       data: null,

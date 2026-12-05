@@ -8,6 +8,7 @@ import {
   CorrectionRequestRepository,
 } from '../../../core/repositories/correction-request.repository';
 import { CorrectionRequestsStore } from '../../correction-requests/correction-requests.store';
+import { LOAN_REPOSITORY } from '../../../core/repositories/loan.repository';
 import { CollectionDashboardStore } from '../collection-dashboard.store';
 import ClientDetail from './client-detail';
 import { CollectorLoanStore } from './collector-loan.store';
@@ -84,6 +85,7 @@ describe('ClientDetail', () => {
         { provide: CORRECTION_REQUEST_REPOSITORY, useValue: repository },
         { provide: CollectionDashboardStore, useValue: portfolio },
         { provide: CollectorLoanStore, useValue: loanStore },
+        { provide: LOAN_REPOSITORY, useValue: { listClientLoans: vi.fn().mockResolvedValue([]) } },
         { provide: Router, useValue: { navigate: vi.fn() } },
       ],
     });
@@ -143,5 +145,75 @@ describe('ClientDetail', () => {
     await fixture.whenStable();
     expect(loanStore.loadDetail).toHaveBeenCalledExactlyOnceWith('loan-1');
     expect(portfolio.load).toHaveBeenCalledOnce();
+  });
+
+  it('opens a previous loan read-only, without resolving the current one or offering actions', async () => {
+    loanStore.loadDetail.mockImplementation(async (loanId) => {
+      loanStore.detail.set({
+        loan: { id: loanId, status: 'paid', balance: 0 },
+        client: { id: 'customer-1' },
+        installments: [],
+        payments: [{ id: 'payment-1', status: 'posted' }],
+      } as unknown as LoanDetail);
+    });
+    const fixture = TestBed.createComponent(ClientDetail);
+    fixture.componentRef.setInput('id', 'customer-1');
+    fixture.componentRef.setInput('loanId', 'loan-old');
+    await fixture.whenStable();
+    const page = fixture.componentInstance;
+
+    await vi.waitFor(() =>
+      expect(loanStore.loadDetail).toHaveBeenCalledExactlyOnceWith('loan-old'),
+    );
+    expect(portfolio.findLoanId).not.toHaveBeenCalled();
+    expect(page.readOnly()).toBe(true);
+    expect(page.canRenew()).toBe(false);
+    expect(page.canCreateLoan()).toBe(false);
+    expect(page.canRequestPaymentVoid()).toBe(false);
+    expect(page.pastLoanNotFound()).toBe(false);
+  });
+
+  it('keeps the current loan page fully operational', async () => {
+    const fixture = await openClient('customer-1');
+    const page = fixture.componentInstance;
+
+    expect(page.readOnly()).toBe(false);
+    expect(page.canRequestPaymentVoid()).toBe(true);
+  });
+
+  it('reports a previous loan that does not belong to the client', async () => {
+    loanStore.loadDetail.mockImplementation(async (loanId) => {
+      loanStore.detail.set({
+        loan: { id: loanId, status: 'renewed', balance: 0 },
+        client: { id: 'customer-2' },
+        installments: [],
+        payments: [],
+      } as unknown as LoanDetail);
+    });
+    const fixture = TestBed.createComponent(ClientDetail);
+    fixture.componentRef.setInput('id', 'customer-1');
+    fixture.componentRef.setInput('loanId', 'loan-of-customer-2');
+    await fixture.whenStable();
+    const page = fixture.componentInstance;
+
+    await vi.waitFor(() => expect(page.pastLoanNotFound()).toBe(true));
+    expect(page.canCreateLoan()).toBe(false);
+  });
+
+  it('resets the list filters when moving between previous loans of the same client', async () => {
+    const fixture = TestBed.createComponent(ClientDetail);
+    fixture.componentRef.setInput('id', 'customer-1');
+    fixture.componentRef.setInput('loanId', 'loan-1');
+    await fixture.whenStable();
+    const page = fixture.componentInstance;
+    page.changeInstallmentStatus('paid');
+    page.changePaymentPage({ first: 10, rows: 10 });
+
+    fixture.componentRef.setInput('loanId', 'loan-2');
+    await fixture.whenStable();
+
+    expect(page.installmentStatusFilter()).toBe('all');
+    expect(page.paymentFirst()).toBe(0);
+    await vi.waitFor(() => expect(loanStore.loadDetail).toHaveBeenLastCalledWith('loan-2'));
   });
 });

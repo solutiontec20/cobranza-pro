@@ -27,6 +27,7 @@
 | 0.3 | 26/11/2026 | Se incorpora el estado de cuenta del préstamo en TXT para descargar o compartir por WhatsApp, correo o mensaje | Equipo TI |
 | 0.4 | 03/12/2026 | Se incorporan en Analíticas las tarjetas **Por cobrar** y **Pendiente del período** y la columna Por cobrar del detalle | Equipo TI |
 | 0.5 | 04/12/2026 | El estado de cuenta del préstamo se envía como PDF o imagen, y se abre el chat de WhatsApp del cliente cuando tiene un celular válido | Equipo TI |
+| 0.6 | 04/12/2026 | Se incorpora el historial de préstamos del cliente, con acceso a los préstamos renovados, pagados y anulados (en solo lectura para el cobrador) | Equipo TI |
 
 ### 1.2 Objetivo
 
@@ -213,6 +214,39 @@ Antes de enviarlo, confirme que el número o contacto de destino pertenece al cl
 > **CAPTURA 25 — Estado de cuenta en el detalle del préstamo (administrador).** Capturar el bloque Estado de cuenta con sus botones en escritorio. Archivo previsto: `docs/entrega/assets/manual/general/25-estado-cuenta-admin.png`.
 
 > **CAPTURA 26 — Compartir el estado de cuenta desde el celular (cobrador).** Capturar en 360 × 800 el bloque Estado de cuenta y, en una segunda imagen, el menú del dispositivo con WhatsApp y correo visibles, sin contactos reales. Archivo previsto: `docs/entrega/assets/manual/general/26-estado-cuenta-cobrador-mobile.png`.
+
+### GEN-05 — Consultar el historial de préstamos de un cliente
+
+**Rol:** Administrador, supervisor y cobrador (este último, solo de los clientes de su cartera).  
+**Objetivo:** Revisar los préstamos anteriores de un cliente (renovados, pagados o anulados) con su cronograma, sus pagos y su estado de cuenta.  
+**Prerrequisitos:** Abrir el detalle de un préstamo en **Préstamos** (administrador y supervisor) o la ficha del cliente en **Mis clientes** (cobrador).
+
+1. Baje hasta el bloque **Historial de préstamos**, debajo del historial de pagos.
+2. Revise la lista: muestra todos los préstamos del cliente, del más reciente al más antiguo, numerados desde el primero (**Préstamo 1**). Cada uno indica fecha, monto prestado, total, cuotas, pagado, saldo y estado. El préstamo abierto en pantalla aparece marcado como **Viendo**.
+3. Toque un préstamo para abrir su página, con su cronograma de cuotas, su historial de pagos y su estado de cuenta (PDF, imagen o WhatsApp).
+4. Para volver, use **Préstamo N** en el mismo bloque o, en el caso del cobrador, **Ver préstamo actual**.
+
+**Saldo de cada préstamo:**
+
+| Estado | Qué muestra |
+|---|---|
+| Activo | **Saldo pendiente** del préstamo |
+| Pagado | S/ 0.00 |
+| Renovado | **Trasladado a la renovación** cuando quedaba saldo: ese monto pasó al capital del préstamo nuevo y ya no se debe en el anterior. Si se renovó ya pagado, muestra S/ 0.00 |
+| Anulado | Sin saldo (—) |
+
+**Cobrador:** los préstamos anteriores se abren **solo para consulta**. Un aviso lo indica y no se muestran las opciones para registrar pagos, renovar, crear préstamos ni enviar solicitudes al administrador.
+
+**Resultado esperado:** se consulta la información de préstamos anteriores sin modificar ningún dato.
+
+**Problemas frecuentes:**
+
+| Situación | Acción recomendada |
+|---|---|
+| Aparece "No se encontró ese préstamo para este cliente." | El enlace corresponde a otro cliente o el préstamo no está en su cartera. Use **Ver préstamo actual** |
+| Aparece un aviso de error en el historial | Toque **Reintentar**. Si persiste, revise la conexión |
+
+> **CAPTURA 27 — Historial de préstamos del cliente (administrador).** Capturar en escritorio el bloque Historial de préstamos de un cliente con un préstamo renovado y uno activo. Archivo previsto: `docs/entrega/assets/manual/general/27-historial-prestamos-admin.png`.
 
 ---
 
@@ -703,6 +737,7 @@ Indique fecha y hora, rol, módulo, acción realizada, mensaje exacto y una capt
 - [ ] Identifica la campana de notificaciones.
 - [ ] Cierra sesión correctamente.
 - [ ] Descarga o comparte el estado de cuenta de un préstamo y verifica qué datos incluye.
+- [ ] Abre un préstamo anterior desde el historial de préstamos del cliente y vuelve al préstamo actual.
 
 ### Administrador
 
@@ -768,6 +803,7 @@ Todas las capturas deben usar datos ficticios, ocultar PIN y evitar nombres o do
 | 24 | Administrador | Horario de cobradores | 1440 × 900 | `docs/entrega/assets/manual/administrador/24-horario-cobradores.png` |
 | 25 | Administrador | Estado de cuenta en el detalle del préstamo | 1440 × 900 | `docs/entrega/assets/manual/general/25-estado-cuenta-admin.png` |
 | 26 | Cobrador | Estado de cuenta y menú de compartir del dispositivo | 360 × 800 | `docs/entrega/assets/manual/general/26-estado-cuenta-cobrador-mobile.png` |
+| 27 | Administrador | Historial de préstamos del cliente | 1440 × 900 | `docs/entrega/assets/manual/general/27-historial-prestamos-admin.png` |
 
 ### Criterios de aceptación de las capturas
 

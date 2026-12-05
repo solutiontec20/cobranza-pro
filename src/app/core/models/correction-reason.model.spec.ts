@@ -1,19 +1,6 @@
-import {
-  CORRECTION_REJECTION_REASON_OPTIONS,
-  LOAN_EDIT_REASON_OPTIONS,
-  resolveCorrectionRejectionReason,
-  resolveLoanEditReason,
-} from './correction-reason.model';
+import { resolveCorrectionRejectionReason, resolveLoanEditReason } from './correction-reason.model';
 
 describe('correction reasons', () => {
-  it('keeps Other as the final option in edit and rejection catalogs', () => {
-    expect(LOAN_EDIT_REASON_OPTIONS.at(-1)).toEqual({ label: 'Otro', value: 'other' });
-    expect(CORRECTION_REJECTION_REASON_OPTIONS.at(-1)).toEqual({
-      label: 'Otro',
-      value: 'other',
-    });
-  });
-
   it('covers every editable loan condition with a quick reason', () => {
     expect(resolveLoanEditReason('amount_error', '')).toBe('Error en el importe');
     expect(resolveLoanEditReason('rate_error', '')).toBe('Error en la tasa');

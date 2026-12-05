@@ -1,5 +1,8 @@
 import { TestBed } from '@angular/core/testing';
+import { AppError } from '../../../core/errors/app-error';
 import {
+  CashAllowanceRequest,
+  CashClosure,
   CashDayBreakdown,
   CashExpense,
   CollectorCashDay,
@@ -34,6 +37,51 @@ const day: CollectorCashDay = {
   expenses: [],
 };
 
+const expense: CashExpense = {
+  id: 'expense-1',
+  collectorId: 'collector-1',
+  businessDate: '2026-10-25',
+  category: 'fuel',
+  amount: 50,
+  description: 'Combustible',
+  status: 'pending',
+  cashMovementId: null,
+  requestedBy: 'collector-1',
+  reviewedBy: null,
+  reviewedAt: null,
+  rejectionReason: null,
+  createdAt: '2026-10-25T18:00:00Z',
+};
+
+const allowanceRequest: CashAllowanceRequest = {
+  id: 'allowance-request-1',
+  collectorId: 'collector-1',
+  businessDate: '2026-10-25',
+  amount: 35,
+  notes: 'Movilidad',
+  status: 'pending',
+  cashMovementId: null,
+  requestedBy: 'collector-1',
+  reviewedBy: null,
+  reviewedAt: null,
+  rejectionReason: null,
+  createdAt: '2026-10-25T08:00:00Z',
+};
+
+const submittedClosure: CashClosure = {
+  id: 'closure-1',
+  collectorId: 'collector-1',
+  businessDate: '2026-10-25',
+  expectedAmount: 1100,
+  deliveredAmount: 1100,
+  differenceAmount: 0,
+  status: 'submitted',
+  observation: null,
+  submittedAt: '2026-10-25T20:00:00Z',
+  validatedAt: null,
+  validatedBy: null,
+};
+
 describe('CollectorCashClosureStore', () => {
   let store: CollectorCashClosureStore;
   let repository: {
@@ -52,6 +100,9 @@ describe('CollectorCashClosureStore', () => {
   };
 
   beforeEach(() => {
+    // 23:30 on 2026-10-25 in Lima (UTC-5) is already 2026-10-26 in UTC.
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-10-26T04:30:00Z'));
     repository = {
       listActiveCollectors: vi.fn(),
       getOwnDay: vi.fn().mockResolvedValue(day),
@@ -73,10 +124,14 @@ describe('CollectorCashClosureStore', () => {
     store = TestBed.inject(CollectorCashClosureStore);
   });
 
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   it('loads the collector own day', async () => {
     await store.load();
     expect(store.day()).toEqual(day);
-    expect(repository.getOwnDay).toHaveBeenCalledWith(store.businessDate());
+    expect(repository.getOwnDay).toHaveBeenCalledWith('2026-10-25');
   });
 
   it('computes expected cash exactly as in the worked example (1000+100+650-600-50=1100)', async () => {
@@ -92,21 +147,6 @@ describe('CollectorCashClosureStore', () => {
   });
 
   it('requests an expense and reloads the day', async () => {
-    const expense: CashExpense = {
-      id: 'expense-1',
-      collectorId: 'collector-1',
-      businessDate: '2026-10-25',
-      category: 'fuel',
-      amount: 50,
-      description: 'Combustible',
-      status: 'pending',
-      cashMovementId: null,
-      requestedBy: 'collector-1',
-      reviewedBy: null,
-      reviewedAt: null,
-      rejectionReason: null,
-      createdAt: '2026-10-25T18:00:00Z',
-    };
     repository.requestExpense.mockResolvedValue(expense);
 
     const result = await store.requestExpense({
@@ -120,26 +160,16 @@ describe('CollectorCashClosureStore', () => {
       category: 'fuel',
       amount: 50,
       description: 'Combustible',
-      businessDate: store.businessDate(),
+      businessDate: '2026-10-25',
     });
     expect(repository.getOwnDay).toHaveBeenCalledTimes(1);
   });
 
   it('requests an allowance and reloads the day', async () => {
-    repository.requestAllowance.mockResolvedValue({
-      id: 'allowance-request-1',
-      collectorId: 'collector-1',
-      businessDate: '2026-10-25',
-      amount: 35,
-      notes: 'Movilidad',
-      status: 'pending',
-      cashMovementId: null,
-      requestedBy: 'collector-1',
-      reviewedBy: null,
-      reviewedAt: null,
-      rejectionReason: null,
-      createdAt: '2026-10-25T08:00:00Z',
-    });
+    const dayWithRequest: CollectorCashDay = { ...day, allowanceRequests: [allowanceRequest] };
+    repository.requestAllowance.mockResolvedValue(allowanceRequest);
+    await store.load();
+    repository.getOwnDay.mockResolvedValueOnce(dayWithRequest);
 
     const result = await store.requestAllowance({ amount: 35, notes: 'Movilidad' });
 
@@ -147,8 +177,22 @@ describe('CollectorCashClosureStore', () => {
     expect(repository.requestAllowance).toHaveBeenCalledWith({
       amount: 35,
       notes: 'Movilidad',
-      businessDate: store.businessDate(),
+      businessDate: '2026-10-25',
     });
+    expect(repository.getOwnDay).toHaveBeenCalledTimes(2);
+    expect(store.day()).toEqual(dayWithRequest);
+  });
+
+  it('sets an error when requesting an allowance fails', async () => {
+    repository.requestAllowance.mockRejectedValue(
+      new AppError('VALIDATION', 'Ya tenés una solicitud de viático pendiente para hoy.'),
+    );
+
+    const result = await store.requestAllowance({ amount: 35, notes: 'Movilidad' });
+
+    expect(result).toBe(false);
+    expect(store.error()).toBe('Ya tenés una solicitud de viático pendiente para hoy.');
+    expect(repository.getOwnDay).not.toHaveBeenCalled();
   });
 
   it('sets an error when requesting an expense fails', async () => {
@@ -163,28 +207,21 @@ describe('CollectorCashClosureStore', () => {
   });
 
   it('submits the closure and reloads the day', async () => {
-    repository.submitClosure.mockResolvedValue({
-      id: 'closure-1',
-      collectorId: 'collector-1',
-      businessDate: '2026-10-25',
-      expectedAmount: 1100,
-      deliveredAmount: 1100,
-      differenceAmount: 0,
-      status: 'submitted',
-      observation: null,
-      submittedAt: '2026-10-25T20:00:00Z',
-      validatedAt: null,
-      validatedBy: null,
-    });
+    const submittedDay: CollectorCashDay = { ...day, closure: submittedClosure };
+    repository.submitClosure.mockResolvedValue(submittedClosure);
+    await store.load();
+    repository.getOwnDay.mockResolvedValueOnce(submittedDay);
 
     const result = await store.submitClosure(1100, '');
 
     expect(result).toBe(true);
     expect(repository.submitClosure).toHaveBeenCalledWith({
-      businessDate: store.businessDate(),
+      businessDate: '2026-10-25',
       deliveredAmount: 1100,
       observation: '',
     });
+    expect(repository.getOwnDay).toHaveBeenCalledTimes(2);
+    expect(store.day()).toEqual(submittedDay);
   });
 
   it('sets an error when submitting the closure fails', async () => {
@@ -198,5 +235,37 @@ describe('CollectorCashClosureStore', () => {
     expect(store.error()).toBe(
       'Ingresá una observación: el monto entregado no coincide con el esperado.',
     );
+  });
+
+  it.each([
+    {
+      action: 'requestExpense',
+      write: (target: CollectorCashClosureStore) =>
+        target.requestExpense({ category: 'fuel', amount: 50, description: 'Combustible' }),
+      message: 'El gasto se registró, pero no se pudo actualizar la información.',
+    },
+    {
+      action: 'requestAllowance',
+      write: (target: CollectorCashClosureStore) =>
+        target.requestAllowance({ amount: 35, notes: 'Movilidad' }),
+      message: 'El viático se solicitó, pero no se pudo actualizar la información.',
+    },
+    {
+      action: 'submitClosure',
+      write: (target: CollectorCashClosureStore) => target.submitClosure(1100, ''),
+      message: 'El cierre de caja se envió, pero no se pudo actualizar la información.',
+    },
+  ])('reports $action as saved when only the reload fails', async ({ write, message }) => {
+    repository.requestExpense.mockResolvedValue(expense);
+    repository.requestAllowance.mockResolvedValue(allowanceRequest);
+    repository.submitClosure.mockResolvedValue(submittedClosure);
+    repository.getOwnDay.mockRejectedValue(
+      new AppError('SUPABASE_RPC', 'No se pudo cargar el resumen de caja.'),
+    );
+
+    await expect(write(store)).resolves.toBe(true);
+
+    expect(store.error()).toBe(`${message} No se pudo cargar el resumen de caja.`);
+    expect(store.saving()).toBe(false);
   });
 });

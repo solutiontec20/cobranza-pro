@@ -45,59 +45,59 @@ export class CollectorCashClosureStore {
   async requestExpense(
     input: Omit<RequestCashExpenseInput, 'collectorId' | 'businessDate'>,
   ): Promise<boolean> {
-    this.saving.set(true);
-    this.error.set(null);
-
-    try {
-      await this.repository.requestExpense({ ...input, businessDate: this.businessDate() });
-      await this.load();
-      return this.error() === null;
-    } catch (error) {
-      this.error.set(this.messageFrom(error, 'No se pudo registrar el gasto.'));
-      return false;
-    } finally {
-      this.saving.set(false);
-    }
+    return this.mutate(
+      () => this.repository.requestExpense({ ...input, businessDate: this.businessDate() }),
+      'No se pudo registrar el gasto.',
+      'El gasto se registró, pero no se pudo actualizar la información.',
+    );
   }
 
   async requestAllowance(input: Omit<RequestCashAllowanceInput, 'businessDate'>): Promise<boolean> {
-    this.saving.set(true);
-    this.error.set(null);
-
-    try {
-      await this.repository.requestAllowance({ ...input, businessDate: this.businessDate() });
-      await this.load();
-      return this.error() === null;
-    } catch (error) {
-      this.error.set(this.messageFrom(error, 'No se pudo solicitar el viático.'));
-      return false;
-    } finally {
-      this.saving.set(false);
-    }
+    return this.mutate(
+      () => this.repository.requestAllowance({ ...input, businessDate: this.businessDate() }),
+      'No se pudo solicitar el viático.',
+      'El viático se solicitó, pero no se pudo actualizar la información.',
+    );
   }
 
   async submitClosure(deliveredAmount: number, observation: string): Promise<boolean> {
-    this.saving.set(true);
-    this.error.set(null);
-
-    try {
-      await this.repository.submitClosure({
-        businessDate: this.businessDate(),
-        deliveredAmount,
-        observation,
-      });
-      await this.load();
-      return this.error() === null;
-    } catch (error) {
-      this.error.set(this.messageFrom(error, 'No se pudo enviar el cierre de caja.'));
-      return false;
-    } finally {
-      this.saving.set(false);
-    }
+    return this.mutate(
+      () =>
+        this.repository.submitClosure({
+          businessDate: this.businessDate(),
+          deliveredAmount,
+          observation,
+        }),
+      'No se pudo enviar el cierre de caja.',
+      'El cierre de caja se envió, pero no se pudo actualizar la información.',
+    );
   }
 
   clearError(): void {
     this.error.set(null);
+  }
+
+  private async mutate(
+    action: () => Promise<unknown>,
+    failureMessage: string,
+    refreshFailedMessage: string,
+  ): Promise<boolean> {
+    this.saving.set(true);
+    this.error.set(null);
+
+    try {
+      await action();
+      // load() never throws: a failed refresh only sets error(), and the write already happened.
+      await this.load();
+      const refreshError = this.error();
+      if (refreshError !== null) this.error.set(`${refreshFailedMessage} ${refreshError}`);
+      return true;
+    } catch (error) {
+      this.error.set(this.messageFrom(error, failureMessage));
+      return false;
+    } finally {
+      this.saving.set(false);
+    }
   }
 
   private messageFrom(error: unknown, fallback: string): string {

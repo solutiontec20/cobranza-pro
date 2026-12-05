@@ -340,6 +340,49 @@ describe('LoansStore', () => {
     expect(store.voidingPayment()).toBe(false);
   });
 
+  it('keeps a committed payment void when the subsequent refresh fails', async () => {
+    repository.voidPayment.mockResolvedValue({
+      paymentId: 'payment-1',
+      loanId: loan.id,
+      remainingBalance: 110,
+    });
+    repository.getDetail.mockRejectedValue(
+      new AppError('SUPABASE_RPC', 'No se pudo cargar el historial de pagos.'),
+    );
+
+    await expect(
+      store.voidPayment({
+        paymentId: 'payment-1',
+        loanId: loan.id,
+        reason: 'Pago duplicado confirmado.',
+      }),
+    ).resolves.toBe(true);
+
+    expect(store.error()).toBe(
+      'El pago se anuló, pero no se pudo actualizar la información. No se pudo cargar el historial de pagos.',
+    );
+    expect(store.voidingPayment()).toBe(false);
+  });
+
+  it('does not refresh loan state when the payment void is rejected', async () => {
+    repository.voidPayment.mockRejectedValue(
+      new AppError('AUTH_UNAUTHORIZED', 'No tenés permisos para realizar esta acción.'),
+    );
+
+    await expect(
+      store.voidPayment({
+        paymentId: 'payment-1',
+        loanId: loan.id,
+        reason: 'Pago duplicado confirmado.',
+      }),
+    ).resolves.toBe(false);
+
+    expect(repository.listPage).not.toHaveBeenCalled();
+    expect(repository.getDetail).not.toHaveBeenCalled();
+    expect(store.error()).toBe('No tenés permisos para realizar esta acción.');
+    expect(store.voidingPayment()).toBe(false);
+  });
+
   it('voids selected payments atomically and refreshes the loan once', async () => {
     repository.voidPaymentsBulk.mockResolvedValue({
       loanId: loan.id,

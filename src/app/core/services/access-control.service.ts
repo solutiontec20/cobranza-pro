@@ -1,6 +1,6 @@
 import { DOCUMENT } from '@angular/common';
 import { DestroyRef, Service, computed, inject, resource } from '@angular/core';
-import { toObservable } from '@angular/core/rxjs-interop';
+import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
 import { filter, firstValueFrom } from 'rxjs';
 import { AppError } from '../errors/app-error';
 import { AccessPermission } from '../models/access-control.model';
@@ -25,9 +25,8 @@ export class AccessControlService {
   private loadsStarted = 0;
 
   /**
-   * The operational back-office user whose permissions apply right now. AuthService drops the user
-   * on every Supabase auth event (supabase-js re-emits SIGNED_IN whenever the tab becomes visible)
-   * and restores it once the profile is verified again; that round trip reloads the context.
+   * The operational back-office user whose permissions apply right now. A same-user auth event
+   * keeps this value unchanged (no reload by itself), so `profileVerified$` revalidates them.
    */
   private readonly administrator = computed<Administrator | undefined>(
     () => {
@@ -78,6 +77,10 @@ export class AccessControlService {
     this.destroyRef.onDestroy(() => {
       this.document.removeEventListener('visibilitychange', this.refreshWhenVisible);
     });
+    // Keeps the current permissions while revalidating, so the menu does not flicker.
+    this.auth.profileVerified$
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(() => void this.reload());
   }
 
   can(permission: AccessPermission): boolean {

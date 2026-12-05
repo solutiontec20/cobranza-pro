@@ -1,10 +1,20 @@
 import { TestBed } from '@angular/core/testing';
-import { CashDayBreakdown, CollectorCashDay } from '../../../core/models/cash-closure.model';
+import { AppError } from '../../../core/errors/app-error';
+import {
+  CashClosure,
+  CashDayBreakdown,
+  CollectorCashDay,
+} from '../../../core/models/cash-closure.model';
 import {
   CASH_CLOSURE_REPOSITORY,
   CashClosureRepository,
 } from '../../../core/repositories/cash-closure.repository';
 import { CashClosureStore } from './cash-closure.store';
+
+// Drains every pending promise reaction, so a pending or stale response has had its chance to land.
+function settle(): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve));
+}
 
 function makeBreakdown(partial: Partial<CashDayBreakdown> = {}): CashDayBreakdown {
   return {
@@ -80,6 +90,20 @@ const dayB: CollectorCashDay = {
   expenses: [],
 };
 
+const submittedClosure: CashClosure = {
+  id: 'closure-1',
+  collectorId: 'collector-1',
+  businessDate: '2026-10-25',
+  expectedAmount: 1100,
+  deliveredAmount: 1100,
+  differenceAmount: 0,
+  status: 'submitted',
+  observation: null,
+  submittedAt: '2026-10-25T20:00:00Z',
+  validatedAt: null,
+  validatedBy: null,
+};
+
 describe('CashClosureStore', () => {
   let store: CashClosureStore;
   let repository: {
@@ -149,22 +173,78 @@ describe('CashClosureStore', () => {
     expect(repository.listDay).toHaveBeenCalledWith('2026-10-24');
   });
 
-  it('registers an opening float and reloads', async () => {
+  it('ignores a day list that resolves after a newer business date was requested', async () => {
+    const olderDay: CollectorCashDay = {
+      ...dayA,
+      businessDate: '2026-10-24',
+      closure: { ...submittedClosure, id: 'c-24', businessDate: '2026-10-24' },
+    };
+    const newerDay: CollectorCashDay = { ...dayA, closure: { ...submittedClosure, id: 'c-25' } };
+    let resolveOlder!: (days: CollectorCashDay[]) => void;
+    repository.listDay
+      .mockReturnValueOnce(new Promise((resolve) => (resolveOlder = resolve)))
+      .mockResolvedValueOnce([newerDay]);
+
+    store.setBusinessDate('2026-10-24');
+    store.setBusinessDate('2026-10-25');
+    await settle();
+    resolveOlder([olderDay]);
+    await settle();
+
+    expect(store.days()).toEqual([newerDay]);
+    expect(store.selectedDay()?.closure?.id).toBe('c-25');
+    expect(store.loading()).toBe(false);
+  });
+
+  it('keeps loading until the latest business date request settles', async () => {
+    const newerDay: CollectorCashDay = { ...dayA, closure: { ...submittedClosure, id: 'c-25' } };
+    let rejectOlder!: (error: unknown) => void;
+    let resolveNewer!: (days: CollectorCashDay[]) => void;
+    repository.listDay
+      .mockReturnValueOnce(new Promise((_, reject) => (rejectOlder = reject)))
+      .mockReturnValueOnce(new Promise((resolve) => (resolveNewer = resolve)));
+
+    store.setBusinessDate('2026-10-24');
+    store.setBusinessDate('2026-10-25');
+    rejectOlder(new AppError('SUPABASE_RPC', 'No se pudo cargar el resumen de caja.'));
+    await settle();
+
+    expect(store.loading()).toBe(true);
+    expect(store.error()).toBeNull();
+
+    resolveNewer([newerDay]);
+    await settle();
+
+    expect(store.loading()).toBe(false);
+    expect(store.days()).toEqual([newerDay]);
+  });
+
+  it('registers an opening float for the selected date and reloads', async () => {
+    const openedDayB: CollectorCashDay = {
+      ...dayB,
+      breakdown: makeBreakdown({ collectorId: 'collector-2', openingAmount: 500 }),
+    };
     repository.registerOpening.mockResolvedValue(undefined);
+    store.setBusinessDate('2026-10-24');
+    await settle();
+    repository.listDay.mockResolvedValueOnce([dayA, openedDayB]);
 
     const result = await store.registerOpening({
-      collectorId: 'collector-1',
-      amount: 1000,
+      collectorId: 'collector-2',
+      amount: 500,
       notes: '',
     });
 
     expect(result).toBe(true);
     expect(repository.registerOpening).toHaveBeenCalledWith({
-      collectorId: 'collector-1',
-      amount: 1000,
+      collectorId: 'collector-2',
+      amount: 500,
       notes: '',
-      businessDate: store.businessDate(),
+      businessDate: '2026-10-24',
     });
+    expect(repository.listDay).toHaveBeenCalledTimes(2);
+    expect(repository.listDay).toHaveBeenLastCalledWith('2026-10-24');
+    expect(store.days()).toEqual([dayA, openedDayB]);
   });
 
   it('sets an error when registering an opening float fails', async () => {
@@ -183,7 +263,13 @@ describe('CashClosureStore', () => {
   });
 
   it('reviews (approves) an expense and reloads', async () => {
+    const reviewedDayA: CollectorCashDay = {
+      ...dayA,
+      expenses: [{ ...dayA.expenses[0], status: 'approved' }],
+    };
     repository.reviewExpense.mockResolvedValue(undefined);
+    await store.load();
+    repository.listDay.mockResolvedValueOnce([reviewedDayA, dayB]);
 
     const result = await store.reviewExpense({ expenseId: 'expense-1', approve: true, reason: '' });
 
@@ -193,10 +279,18 @@ describe('CashClosureStore', () => {
       approve: true,
       reason: '',
     });
+    expect(repository.listDay).toHaveBeenCalledTimes(2);
+    expect(store.days()).toEqual([reviewedDayA, dayB]);
   });
 
   it('reviews an allowance request and reloads', async () => {
+    const reviewedDayA: CollectorCashDay = {
+      ...dayA,
+      allowanceRequests: [{ ...dayA.allowanceRequests[0], status: 'approved' }],
+    };
     repository.reviewAllowanceRequest.mockResolvedValue(undefined);
+    await store.load();
+    repository.listDay.mockResolvedValueOnce([reviewedDayA, dayB]);
 
     const result = await store.reviewAllowanceRequest({
       requestId: 'allowance-request-1',
@@ -210,10 +304,18 @@ describe('CashClosureStore', () => {
       approve: true,
       reason: '',
     });
+    expect(repository.listDay).toHaveBeenCalledTimes(2);
+    expect(store.days()).toEqual([reviewedDayA, dayB]);
   });
 
   it('validates a closure and reloads', async () => {
+    const validatedDayA: CollectorCashDay = {
+      ...dayA,
+      closure: { ...submittedClosure, status: 'validated', observation: 'Todo conforme' },
+    };
     repository.validateClosure.mockResolvedValue(undefined);
+    await store.load();
+    repository.listDay.mockResolvedValueOnce([validatedDayA, dayB]);
 
     const result = await store.validateClosure('closure-1', 'Todo conforme');
 
@@ -222,5 +324,50 @@ describe('CashClosureStore', () => {
       closureId: 'closure-1',
       observation: 'Todo conforme',
     });
+    expect(repository.listDay).toHaveBeenCalledTimes(2);
+    expect(store.days()).toEqual([validatedDayA, dayB]);
+  });
+
+  it.each([
+    {
+      action: 'registerOpening',
+      write: (target: CashClosureStore) =>
+        target.registerOpening({ collectorId: 'collector-2', amount: 500, notes: '' }),
+      message: 'La apertura se registró, pero no se pudo actualizar la información.',
+    },
+    {
+      action: 'reviewAllowanceRequest',
+      write: (target: CashClosureStore) =>
+        target.reviewAllowanceRequest({
+          requestId: 'allowance-request-1',
+          approve: true,
+          reason: '',
+        }),
+      message: 'La revisión del viático se guardó, pero no se pudo actualizar la información.',
+    },
+    {
+      action: 'reviewExpense',
+      write: (target: CashClosureStore) =>
+        target.reviewExpense({ expenseId: 'expense-1', approve: false, reason: 'Sin comprobante' }),
+      message: 'La revisión del gasto se guardó, pero no se pudo actualizar la información.',
+    },
+    {
+      action: 'validateClosure',
+      write: (target: CashClosureStore) => target.validateClosure('closure-1', 'Todo conforme'),
+      message: 'El cierre de caja se validó, pero no se pudo actualizar la información.',
+    },
+  ])('reports $action as saved when only the reload fails', async ({ write, message }) => {
+    repository.registerOpening.mockResolvedValue(undefined);
+    repository.reviewAllowanceRequest.mockResolvedValue(undefined);
+    repository.reviewExpense.mockResolvedValue(undefined);
+    repository.validateClosure.mockResolvedValue(undefined);
+    repository.listDay.mockRejectedValue(
+      new AppError('SUPABASE_RPC', 'No se pudo cargar el resumen de caja.'),
+    );
+
+    await expect(write(store)).resolves.toBe(true);
+
+    expect(store.error()).toBe(`${message} No se pudo cargar el resumen de caja.`);
+    expect(store.saving()).toBe(false);
   });
 });

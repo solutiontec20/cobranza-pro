@@ -4,16 +4,16 @@ import { SupabaseAdminDashboardRepository } from './supabase-admin-dashboard.rep
 
 function summaryRow(overrides: Partial<Record<string, unknown>> = {}) {
   return {
-    capital_prestado: 310,
-    total_esperado: 372,
-    total_cobrado: 5,
-    saldo_pendiente: 95,
-    total_clientes: 6,
-    prestamos_pagados: 1,
-    cobradores: 1,
-    risk_green: 1,
-    risk_yellow: 1,
-    risk_orange: 1,
+    capital_prestado: 1500,
+    total_esperado: 1800,
+    total_cobrado: 420,
+    saldo_pendiente: 1380,
+    total_clientes: 14,
+    prestamos_pagados: 4,
+    cobradores: 5,
+    risk_green: 6,
+    risk_yellow: 3,
+    risk_orange: 2,
     risk_red: 1,
     ...overrides,
   };
@@ -24,10 +24,10 @@ function performanceRow(overrides: Partial<Record<string, unknown>> = {}) {
     collector_id: 'collector-1',
     collector_name: 'DB Collector A',
     collector_dni: '91000003',
-    clients_count: 6,
-    expected_today: 10,
-    collected_today: 5,
-    pending_today: 5,
+    clients_count: 8,
+    expected_today: 120,
+    collected_today: 85,
+    pending_today: 35,
     delayed_count: 3,
     ...overrides,
   };
@@ -51,20 +51,21 @@ describe('SupabaseAdminDashboardRepository', () => {
     const summary = await repository.getSummary();
 
     expect(rpc).toHaveBeenCalledWith('admin_dashboard_summary');
+    // 12 clients with an active loan: 6, 3, 2 and 1 of 12, rounded to whole percents.
     expect(summary).toEqual({
-      capitalPrestado: 310,
-      totalEsperado: 372,
-      totalCobrado: 5,
-      saldoPendiente: 95,
-      totalClientes: 6,
-      prestamosPagados: 1,
-      cobradores: 1,
+      capitalPrestado: 1500,
+      totalEsperado: 1800,
+      totalCobrado: 420,
+      saldoPendiente: 1380,
+      totalClientes: 14,
+      prestamosPagados: 4,
+      cobradores: 5,
       morosidad: 1,
       riskDistribution: {
-        green: { count: 1, percent: 25 },
-        yellow: { count: 1, percent: 25 },
-        orange: { count: 1, percent: 25 },
-        red: { count: 1, percent: 25 },
+        green: { count: 6, percent: 50 },
+        yellow: { count: 3, percent: 25 },
+        orange: { count: 2, percent: 17 },
+        red: { count: 1, percent: 8 },
       },
     });
   });
@@ -86,10 +87,10 @@ describe('SupabaseAdminDashboardRepository', () => {
         id: 'collector-1',
         name: 'DB Collector A',
         dni: '91000003',
-        clientsCount: 6,
-        expectedToday: 10,
-        collectedToday: 5,
-        pendingToday: 5,
+        clientsCount: 8,
+        expectedToday: 120,
+        collectedToday: 85,
+        pendingToday: 35,
         delayedCount: 3,
       },
     ]);

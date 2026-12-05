@@ -17,6 +17,7 @@ import { CASH_CLOSURE_REPOSITORY } from '../../../core/repositories/cash-closure
 @Injectable()
 export class CashClosureStore {
   private readonly repository = inject(CASH_CLOSURE_REPOSITORY);
+  private loadRequestSequence = 0;
 
   readonly businessDate = signal(currentLimaDate());
   readonly days = signal<CollectorCashDay[]>([]);
@@ -48,19 +49,22 @@ export class CashClosureStore {
   );
 
   async load(): Promise<void> {
+    const requestSequence = ++this.loadRequestSequence;
     this.loading.set(true);
     this.error.set(null);
 
     try {
       const days = await this.repository.listDay(this.businessDate());
+      if (requestSequence !== this.loadRequestSequence) return;
       this.days.set(days);
       if (this.selectedCollectorId() === null && days.length > 0) {
         this.selectedCollectorId.set(days[0].collectorId);
       }
     } catch (error) {
+      if (requestSequence !== this.loadRequestSequence) return;
       this.error.set(this.messageFrom(error, 'No se pudo cargar el cierre de caja.'));
     } finally {
-      this.loading.set(false);
+      if (requestSequence === this.loadRequestSequence) this.loading.set(false);
     }
   }
 
@@ -75,35 +79,51 @@ export class CashClosureStore {
   }
 
   async registerOpening(input: Omit<RegisterCashOpeningInput, 'businessDate'>): Promise<boolean> {
-    return this.mutate(() =>
-      this.repository.registerOpening({ ...input, businessDate: this.businessDate() }),
+    return this.mutate(
+      () => this.repository.registerOpening({ ...input, businessDate: this.businessDate() }),
+      'La apertura se registró, pero no se pudo actualizar la información.',
     );
   }
 
   async reviewAllowanceRequest(input: ReviewCashAllowanceRequestInput): Promise<boolean> {
-    return this.mutate(() => this.repository.reviewAllowanceRequest(input));
+    return this.mutate(
+      () => this.repository.reviewAllowanceRequest(input),
+      'La revisión del viático se guardó, pero no se pudo actualizar la información.',
+    );
   }
 
   async reviewExpense(input: ReviewCashExpenseInput): Promise<boolean> {
-    return this.mutate(() => this.repository.reviewExpense(input));
+    return this.mutate(
+      () => this.repository.reviewExpense(input),
+      'La revisión del gasto se guardó, pero no se pudo actualizar la información.',
+    );
   }
 
   async validateClosure(closureId: string, observation: string): Promise<boolean> {
-    return this.mutate(() => this.repository.validateClosure({ closureId, observation }));
+    return this.mutate(
+      () => this.repository.validateClosure({ closureId, observation }),
+      'El cierre de caja se validó, pero no se pudo actualizar la información.',
+    );
   }
 
   clearError(): void {
     this.error.set(null);
   }
 
-  private async mutate(action: () => Promise<unknown>): Promise<boolean> {
+  private async mutate(
+    action: () => Promise<unknown>,
+    refreshFailedMessage: string,
+  ): Promise<boolean> {
     this.saving.set(true);
     this.error.set(null);
 
     try {
       await action();
+      // load() never throws: a failed refresh only sets error(), and the write already happened.
       await this.load();
-      return this.error() === null;
+      const refreshError = this.error();
+      if (refreshError !== null) this.error.set(`${refreshFailedMessage} ${refreshError}`);
+      return true;
     } catch (error) {
       this.error.set(this.messageFrom(error, 'No se pudo completar la operación.'));
       return false;

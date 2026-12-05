@@ -129,24 +129,23 @@ describe('DailyControlStore', () => {
 
   it('keeps a valid report visible when loading collectors fails', async () => {
     repository.listCollectors.mockRejectedValueOnce(
-      new AppError('SUPABASE_RPC', 'No se pudieron cargar los cobradores.'),
+      new AppError('SUPABASE_RPC', 'No se pudo cargar la lista de cobradores.'),
     );
 
     await store.initialize();
     await waitForReport();
 
     expect(store.report()).toEqual(report);
-    expect(store.error()).toBe('No se pudieron cargar los cobradores.');
+    expect(store.error()).toBe('No se pudo cargar la lista de cobradores.');
   });
 
   it('exposes a repository report error through AppError', async () => {
-    repository.getReport.mockRejectedValueOnce(
-      new AppError('SUPABASE_RPC', 'No se pudo generar el reporte.'),
-    );
+    const message = 'Solo un administrador o supervisor puede ver el control diario.';
+    repository.getReport.mockRejectedValueOnce(new AppError('AUTH_UNAUTHORIZED', message));
 
     TestBed.tick();
 
-    await vi.waitFor(() => expect(store.error()).toBe('No se pudo generar el reporte.'));
+    await vi.waitFor(() => expect(store.error()).toBe(message));
     expect(store.report()).toBeNull();
   });
 

@@ -336,12 +336,12 @@ describe('AnalyticsStore', () => {
 
   it('exposes a user-facing message when loading fails and recovers on retry', async () => {
     repository.getSeries.mockRejectedValueOnce(
-      new AppError('SUPABASE_RPC', 'No se pudo cargar la información de analíticas.'),
+      new AppError('VALIDATION', 'El rango de fechas no puede superar los 10 años.'),
     );
 
     TestBed.tick();
     await vi.waitFor(() =>
-      expect(store.error()).toBe('No se pudo cargar la información de analíticas.'),
+      expect(store.error()).toBe('El rango de fechas no puede superar los 10 años.'),
     );
     expect(store.series()).toEqual([]);
 

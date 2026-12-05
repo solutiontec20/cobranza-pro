@@ -21,7 +21,7 @@ import {
   validate,
 } from '@angular/forms/signals';
 import { FormsModule } from '@angular/forms';
-import { Router } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { filter } from 'rxjs';
 import { MessageService } from 'primeng/api';
 import { ButtonModule } from 'primeng/button';
@@ -34,6 +34,10 @@ import { SkeletonModule } from 'primeng/skeleton';
 import { TableModule } from 'primeng/table';
 import { TagModule } from 'primeng/tag';
 import { ToastModule } from 'primeng/toast';
+import {
+  buildClientLoanHistory,
+  ClientLoanHistoryRow,
+} from '../../../core/calculations/client-loan-history';
 import {
   filterInstallments,
   filterPayments,
@@ -74,8 +78,10 @@ import { CollectionRisk } from '../collection.model';
 import { CollectorLoanStore } from './collector-loan.store';
 import { EsDate } from '../../../shared/pipes/es-date';
 import { PenCurrency } from '../../../shared/pipes/pen-currency';
+import { ClientLoanHistory } from '../../../shared/ui/client-loan-history/client-loan-history';
 import { LoanStatementActions } from '../../../shared/ui/loan-statement-actions/loan-statement-actions';
 import { CorrectionRequestsStore } from '../../correction-requests/correction-requests.store';
+import { ClientLoanHistoryStore } from '../../loan-history/client-loan-history.store';
 
 interface PaymentFormModel {
   amount: number;
@@ -137,6 +143,7 @@ type TagSeverity = 'success' | 'warn' | 'danger' | 'secondary' | 'info';
   selector: 'app-client-detail',
   imports: [
     ButtonModule,
+    ClientLoanHistory,
     EsDate,
     DialogModule,
     FormField,
@@ -146,13 +153,14 @@ type TagSeverity = 'success' | 'warn' | 'danger' | 'secondary' | 'info';
     MessageModule,
     PaginatorModule,
     PenCurrency,
+    RouterLink,
     SelectModule,
     SkeletonModule,
     TableModule,
     TagModule,
     ToastModule,
   ],
-  providers: [MessageService],
+  providers: [MessageService, ClientLoanHistoryStore],
   templateUrl: './client-detail.html',
 })
 export default class ClientDetail implements OnChanges {
@@ -161,6 +169,7 @@ export default class ClientDetail implements OnChanges {
   protected readonly store = inject(CollectionDashboardStore);
   protected readonly loanStore = inject(CollectorLoanStore);
   protected readonly correctionRequestsStore = inject(CorrectionRequestsStore);
+  protected readonly loanHistory = inject(ClientLoanHistoryStore);
 
   protected readonly loadingRows = [1, 2, 3];
   protected readonly paymentMethodOptions: Array<{ label: string; value: LoanPaymentMethod }> = [
@@ -171,6 +180,10 @@ export default class ClientDetail implements OnChanges {
   ];
 
   readonly id = input.required<string>();
+  /** Set by `cliente/:id/prestamo/:loanId`: a previous loan of the client, shown read-only. */
+  readonly loanId = input<string>();
+  readonly readOnly = computed(() => !!this.loanId());
+  private readonly viewKey = computed(() => `${this.id()}|${this.loanId() ?? ''}`);
   private readonly resolvingLoan = signal(false);
   private initializationSequence = 0;
 
@@ -178,7 +191,9 @@ export default class ClientDetail implements OnChanges {
   readonly entry = computed(() => this.store.entryFor(this.id()));
   readonly detail = computed(() => {
     const detail = this.loanStore.detail();
-    return detail?.client.id === this.id() ? detail : null;
+    if (detail?.client.id !== this.id()) return null;
+    const loanId = this.loanId();
+    return !loanId || detail.loan.id === loanId ? detail : null;
   });
   readonly loan = computed(() => this.detail()?.loan ?? null);
 
@@ -186,6 +201,25 @@ export default class ClientDetail implements OnChanges {
     () => this.store.loading() || this.resolvingLoan() || this.loanStore.loadingDetail(),
   );
   readonly notFound = computed(() => !this.loading() && !this.store.loading() && !this.client());
+  readonly pastLoanNotFound = computed(
+    () => this.readOnly() && !this.loading() && !this.notFound() && !this.detail(),
+  );
+  readonly canRegisterPayment = computed(() => {
+    const loan = this.loan();
+    return !this.readOnly() && !!loan && loan.status === 'active' && loan.balance > 0;
+  });
+  readonly canRequestPaymentVoid = computed(() => !this.readOnly());
+
+  readonly loanHistoryRows = computed(() =>
+    buildClientLoanHistory(this.loanHistory.loans(), this.loan()),
+  );
+  /** The newest loan is the one the regular client page works with. */
+  protected readonly loanHistoryLink = (row: ClientLoanHistoryRow): string[] | null => {
+    if (row.viewing) return null;
+    return row.id === this.loanHistory.loans()[0]?.id
+      ? ['/cobrador/cliente', this.id()]
+      : ['/cobrador/cliente', this.id(), 'prestamo', row.id];
+  };
 
   readonly installments = computed(() => this.detail()?.installments ?? []);
   readonly firstCollectionDate = computed(() => this.installments()[0]?.dueDate ?? null);
@@ -213,26 +247,27 @@ export default class ClientDetail implements OnChanges {
     label: string;
     value: PaymentMethodFilter;
   }> = [{ label: 'Todos los medios', value: 'all' }, ...this.paymentMethodOptions];
-  // Filters and page positions return to their defaults whenever the route opens another client.
+  // Filters and page positions return to their defaults whenever the route opens another client
+  // or another loan.
   readonly installmentStatusFilter = linkedSignal<string, InstallmentStatusFilter>({
-    source: this.id,
+    source: this.viewKey,
     computation: () => 'all',
   });
   readonly installmentFirst = linkedSignal<string, number>({
-    source: this.id,
+    source: this.viewKey,
     computation: () => 0,
   });
   readonly installmentRows = signal(10);
   readonly paymentStatusFilter = linkedSignal<string, PaymentStatusFilter>({
-    source: this.id,
+    source: this.viewKey,
     computation: () => 'all',
   });
   readonly paymentMethodFilter = linkedSignal<string, PaymentMethodFilter>({
-    source: this.id,
+    source: this.viewKey,
     computation: () => 'all',
   });
   readonly paymentFirst = linkedSignal<string, number>({
-    source: this.id,
+    source: this.viewKey,
     computation: () => 0,
   });
   readonly paymentRows = signal(10);
@@ -313,8 +348,12 @@ export default class ClientDetail implements OnChanges {
       ? 'Motivo de la edición'
       : 'Motivo de la anulación',
   );
-  readonly canRequestLoanEdit = computed(() => this.loan()?.status === 'active');
-  readonly canRequestLoanVoid = computed(() => this.loan()?.status === 'active');
+  readonly canRequestLoanEdit = computed(
+    () => !this.readOnly() && this.loan()?.status === 'active',
+  );
+  readonly canRequestLoanVoid = computed(
+    () => !this.readOnly() && this.loan()?.status === 'active',
+  );
   readonly hasPostedPayments = computed(() =>
     this.payments().some((payment) => payment.status === 'posted'),
   );
@@ -387,7 +426,12 @@ export default class ClientDetail implements OnChanges {
   readonly canRenew = computed(() => {
     const loan = this.loan();
     const risk = this.client()?.risk;
-    return !!loan && (loan.status === 'active' || loan.status === 'paid') && risk !== 'defaulted';
+    return (
+      !this.readOnly() &&
+      !!loan &&
+      (loan.status === 'active' || loan.status === 'paid') &&
+      risk !== 'defaulted'
+    );
   });
 
   // "Create loan" dialog state — for a customer who already exists in the collector's portfolio
@@ -423,7 +467,7 @@ export default class ClientDetail implements OnChanges {
     return firstDueOn(model.startedOn, model.frequency);
   });
   readonly canCreateLoan = computed(() => {
-    if (this.canRenew()) return false;
+    if (this.readOnly() || this.canRenew()) return false;
     const client = this.client();
     return !!client && client.risk !== 'defaulted';
   });
@@ -444,10 +488,15 @@ export default class ClientDetail implements OnChanges {
         if (!loan || loan.id !== change.loanId) return;
         void Promise.all([this.loanStore.loadDetail(loan.id), this.store.load()]);
       });
+
+    this.loanHistory.track(() => {
+      const detail = this.detail();
+      return detail ? { clientId: detail.client.id, viewingLoanId: detail.loan.id } : null;
+    });
   }
 
   ngOnChanges(changes: SimpleChanges): void {
-    if (changes['id']) void this.initialize(this.id());
+    if (changes['id'] || changes['loanId']) void this.initialize(this.id(), this.loanId());
   }
 
   changeInstallmentStatus(status: InstallmentStatusFilter): void {
@@ -475,7 +524,7 @@ export default class ClientDetail implements OnChanges {
     this.paymentRows.set(event.rows ?? this.paymentRows());
   }
 
-  private async initialize(customerId: string): Promise<void> {
+  private async initialize(customerId: string, previousLoanId?: string): Promise<void> {
     const sequence = ++this.initializationSequence;
     this.resolvingLoan.set(true);
 
@@ -486,7 +535,7 @@ export default class ClientDetail implements OnChanges {
 
       if (sequence !== this.initializationSequence) return;
 
-      const loanId = await this.store.findLoanId(customerId);
+      const loanId = previousLoanId ?? (await this.store.findLoanId(customerId));
       if (sequence !== this.initializationSequence) return;
 
       if (loanId) {
@@ -506,7 +555,7 @@ export default class ClientDetail implements OnChanges {
   openPaymentModal() {
     const loan = this.loan();
     const balance = loan?.balance ?? 0;
-    if (!loan || loan.status !== 'active' || balance <= 0) return;
+    if (!loan || !this.canRegisterPayment()) return;
 
     const suggestedAmount =
       this.installments().find((installment) => installment.outstandingAmount > 0)
@@ -715,7 +764,7 @@ export default class ClientDetail implements OnChanges {
   }
 
   openPaymentCorrectionRequest(payment: LoanPaymentRecord): void {
-    if (payment.status !== 'posted') return;
+    if (payment.status !== 'posted' || !this.canRequestPaymentVoid()) return;
     this.openCorrectionRequest({ requestType: 'void_payment', payment });
   }
 

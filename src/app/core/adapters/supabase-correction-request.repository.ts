@@ -328,7 +328,10 @@ export class SupabaseCorrectionRequestRepository implements CorrectionRequestRep
         'loans with posted payments cannot be voided',
         'Anulá primero los pagos vigentes del préstamo.',
       ],
-      ['loan has payment history', 'No se puede editar un préstamo con historial de pagos.'],
+      [
+        'loans with posted payments cannot be updated',
+        'No se puede editar el préstamo mientras tenga pagos vigentes.',
+      ],
       ['reason must contain', 'El motivo no cumple con la longitud requerida.'],
       [
         'resolution note must contain',

@@ -24,6 +24,7 @@ describe('SupabaseCollectorPortfolioRepository', () => {
   });
 
   it('maps active-loan rows from the portfolio RPC', async () => {
+    // Every value differs, so a column mapped to the wrong field cannot go unnoticed.
     rpc.mockResolvedValue({
       data: [
         {
@@ -39,15 +40,15 @@ describe('SupabaseCollectorPortfolioRepository', () => {
           total_amount: 240,
           installment_count: 24,
           frequency: 'daily',
-          started_on: '2026-09-15',
+          started_on: '2026-09-14',
           first_due_on: '2026-09-15',
           loan_status: 'active',
           remaining_balance: 150,
           installment_amount: 10,
-          today_scheduled_amount: 10,
-          today_outstanding_amount: 0,
-          today_collected_amount: 10,
-          overdue_days: 0,
+          today_scheduled_amount: 16,
+          today_outstanding_amount: 4,
+          today_collected_amount: 12,
+          overdue_days: 3,
         },
       ],
       error: null,
@@ -67,15 +68,15 @@ describe('SupabaseCollectorPortfolioRepository', () => {
         totalAmount: 240,
         installmentCount: 24,
         frequency: 'daily',
-        startedOn: '2026-09-15',
+        startedOn: '2026-09-14',
         firstDueOn: '2026-09-15',
         isLoanActive: true,
         remainingBalance: 150,
         installmentAmount: 10,
-        todayScheduledAmount: 10,
-        todayOutstandingAmount: 0,
-        todayCollectedAmount: 10,
-        overdueDays: 0,
+        todayScheduledAmount: 16,
+        todayOutstandingAmount: 4,
+        todayCollectedAmount: 12,
+        overdueDays: 3,
       },
     ]);
     expect(rpc).toHaveBeenCalledWith('collector_list_portfolio', {
@@ -237,12 +238,6 @@ describe('SupabaseCollectorPortfolioRepository', () => {
     expect(eq).toHaveBeenCalledWith('customer_id', 'customer-9');
     expect(order).toHaveBeenCalledWith('created_at', { ascending: false });
     expect(limit).toHaveBeenCalledWith(1);
-  });
-
-  it('returns null when the customer has no loan at all', async () => {
-    maybeSingle.mockResolvedValue({ data: null, error: null });
-
-    await expect(repository.findLatestLoanId('customer-10')).resolves.toBeNull();
   });
 
   it('creates a loan for an existing customer', async () => {

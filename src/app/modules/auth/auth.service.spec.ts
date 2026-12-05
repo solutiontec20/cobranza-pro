@@ -26,7 +26,9 @@ describe('AuthService collector access monitoring', () => {
     [K in keyof AuthRepository]: ReturnType<typeof vi.fn<AuthRepository[K]>>;
   };
   let navigate: ReturnType<typeof vi.fn>;
-  let authStateListener: ((event: AuthStateEvent) => void) | undefined;
+  let authStateListener:
+    | ((event: AuthStateEvent, sessionUserId: string | null) => void)
+    | undefined;
   let unsubscribeAuthState: () => void;
 
   beforeEach(() => {
@@ -135,14 +137,14 @@ describe('AuthService collector access monitoring', () => {
 
     let resolveCurrentUser!: (profile: Profile | null) => void;
     repository.currentUser.mockReturnValue(new Promise((resolve) => (resolveCurrentUser = resolve)));
-    authStateListener?.('SIGNED_IN');
+    authStateListener?.('SIGNED_IN', collector.id);
     const readiness = service.initialize();
     let readinessResolved = false;
     void readiness.then(() => (readinessResolved = true));
 
     expect(service.isAuthenticated()).toBe(false);
     expect(service.isAdmin()).toBe(false);
-    await Promise.resolve();
+    await flushMicrotasks();
     expect(readinessResolved).toBe(false);
 
     resolveCurrentUser(collector);
@@ -158,7 +160,7 @@ describe('AuthService collector access monitoring', () => {
     const service = TestBed.inject(AuthService);
     const initialization = service.initialize();
 
-    authStateListener?.('SIGNED_OUT');
+    authStateListener?.('SIGNED_OUT', null);
     expect(service.currentUser()).toBeNull();
     resolveCurrentUser(admin);
     await initialization;
@@ -172,11 +174,66 @@ describe('AuthService collector access monitoring', () => {
       await service.initialize();
       repository.currentUser.mockResolvedValue(admin);
 
-      authStateListener?.(event);
+      authStateListener?.(event, admin.id);
       await vi.waitFor(() => expect(service.currentUser()).toEqual(admin));
       expect(repository.currentUser).toHaveBeenCalledTimes(2);
     },
   );
+
+  it('keeps the same verified user visible while the session is revalidated', async () => {
+    repository.currentUser.mockResolvedValue(admin);
+    const service = TestBed.inject(AuthService);
+    await service.initialize();
+
+    let resolveCurrentUser!: (profile: Profile | null) => void;
+    repository.currentUser.mockReturnValue(new Promise((resolve) => (resolveCurrentUser = resolve)));
+    // supabase-js re-emits SIGNED_IN for the same session whenever the tab becomes visible.
+    authStateListener?.('SIGNED_IN', admin.id);
+    const readiness = service.initialize();
+    let readinessResolved = false;
+    void readiness.then(() => (readinessResolved = true));
+
+    expect(service.currentUser()).toEqual(admin);
+    await flushMicrotasks();
+    expect(readinessResolved).toBe(false);
+
+    const renamed = { ...admin, fullName: 'Admin Renamed' };
+    resolveCurrentUser(renamed);
+    await readiness;
+
+    expect(service.currentUser()).toEqual(renamed);
+  });
+
+  it('announces each server-verified active profile, never an unconfirmed one', async () => {
+    const verified: Profile[] = [];
+    repository.currentUser.mockResolvedValue(admin);
+    const service = TestBed.inject(AuthService);
+    service.profileVerified$.subscribe((profile) => verified.push(profile));
+    await service.initialize();
+
+    const renamed = { ...admin, fullName: 'Admin Renamed' };
+    repository.currentUser.mockResolvedValue(renamed);
+    authStateListener?.('TOKEN_REFRESHED', admin.id);
+    await service.initialize();
+
+    repository.currentUser.mockResolvedValue({ ...admin, active: false });
+    authStateListener?.('TOKEN_REFRESHED', admin.id);
+    await service.initialize();
+
+    expect(verified).toEqual([admin, renamed]);
+  });
+
+  it('drops the same user when the revalidation no longer confirms an active profile', async () => {
+    repository.currentUser.mockResolvedValue(admin);
+    const service = TestBed.inject(AuthService);
+    await service.initialize();
+
+    repository.currentUser.mockResolvedValue({ ...admin, active: false });
+    authStateListener?.('TOKEN_REFRESHED', admin.id);
+    await service.initialize();
+
+    expect(service.currentUser()).toBeNull();
+  });
 
   it('unsubscribes from Supabase Auth when the service is destroyed', () => {
     TestBed.inject(AuthService);
@@ -204,3 +261,9 @@ describe('AuthService collector access monitoring', () => {
     });
   });
 });
+
+// Fake timers block setTimeout, so drain the microtask queue explicitly: a promise that is
+// still pending after this is really waiting, not just a few reactions behind.
+async function flushMicrotasks(): Promise<void> {
+  for (let tick = 0; tick < 20; tick++) await Promise.resolve();
+}

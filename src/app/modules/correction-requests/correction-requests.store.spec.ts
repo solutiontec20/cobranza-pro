@@ -126,15 +126,26 @@ describe('CorrectionRequestsStore', () => {
   });
 
   it('loads collector notifications and subscribes only once for the authenticated profile', async () => {
-    await store.initializeNotifications('collector-1', 'collector');
+    // The channel confirms the subscription while the first inbox load is still running.
+    repository.listMine.mockImplementationOnce(async () => {
+      emitStatus('SUBSCRIBED');
+      return [request];
+    });
 
+    await store.initializeNotifications('collector-1', 'collector');
+    // A later reconnect confirms it again.
+    emitStatus('SUBSCRIBED');
+
+    expect(repository.subscribe).toHaveBeenCalledOnce();
     expect(repository.subscribe).toHaveBeenCalledWith(
       { userId: 'collector-1', role: 'collector' },
       expect.any(Function),
       expect.any(Function),
     );
+    // One load for the initial sync and one for the reconnect; the early confirmation adds none.
+    expect(repository.listMine).toHaveBeenCalledTimes(2);
     expect(repository.listMine).toHaveBeenCalledWith(10);
-    expect(repository.countMineUnread).toHaveBeenCalled();
+    expect(repository.countMineUnread).toHaveBeenCalledTimes(2);
     expect(store.myRequests()).toEqual([request]);
   });
 

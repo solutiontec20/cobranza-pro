@@ -3,6 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { Router } from '@angular/router';
 import { MessageService } from 'primeng/api';
 import { AccessControlService } from '../../../../core/services/access-control.service';
+import { LOAN_REPOSITORY } from '../../../../core/repositories/loan.repository';
 import { LoansStore } from '../loans.store';
 import LoanDetailPage from './loan-detail';
 
@@ -17,6 +18,7 @@ describe('LoanDetailPage', () => {
         { provide: AccessControlService, useValue: { can: () => false, canAny: () => false } },
         { provide: Router, useValue: { navigate: vi.fn() } },
         { provide: MessageService, useValue: { add: vi.fn() } },
+        { provide: LOAN_REPOSITORY, useValue: { listClientLoans: vi.fn().mockResolvedValue([]) } },
       ],
     });
     TestBed.overrideTemplate(LoanDetailPage, '');
