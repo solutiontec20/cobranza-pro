@@ -70,7 +70,7 @@ export class SupabaseCollectorRepository implements CollectorRepository {
     });
 
     if (error) {
-      if (error.message.includes('COLLECTOR_HAS_ACTIVE_CUSTOMERS')) {
+      if (this.errorMessage(error).includes('COLLECTOR_HAS_ACTIVE_CUSTOMERS')) {
         throw new AppError(
           'VALIDATION',
           'No podés desactivar al cobrador mientras tenga clientes activos. Reasigná su cartera primero.',
@@ -110,7 +110,7 @@ export class SupabaseCollectorRepository implements CollectorRepository {
   }
 
   private updateError(error: unknown): AppError {
-    const message = error instanceof Error ? error.message : '';
+    const message = this.errorMessage(error);
 
     if (message.includes('COLLECTOR_UPDATE_FORBIDDEN')) {
       return new AppError('AUTH_UNAUTHORIZED', 'Solo un administrador puede editar los datos del cobrador.', error);
@@ -143,9 +143,21 @@ export class SupabaseCollectorRepository implements CollectorRepository {
     };
   }
 
-  private toAppError(error: unknown, fallbackMessage: string) {
-    const message = error instanceof Error ? error.message : fallbackMessage;
-    return new AppError('SUPABASE_RPC', message || fallbackMessage, error);
+  private toAppError(error: unknown, fallbackMessage: string): AppError {
+    return new AppError('SUPABASE_RPC', fallbackMessage, error);
+  }
+
+  private errorMessage(error: unknown): string {
+    if (
+      typeof error === 'object' &&
+      error !== null &&
+      'message' in error &&
+      typeof error.message === 'string'
+    ) {
+      return error.message;
+    }
+
+    return '';
   }
 
   private async functionError(error: unknown, fallback: string): Promise<AppError> {
