@@ -1,5 +1,11 @@
 import { ApplicationConfig, ErrorHandler, LOCALE_ID, provideBrowserGlobalErrorListeners } from '@angular/core';
-import { provideRouter, withComponentInputBinding, withInMemoryScrolling } from '@angular/router';
+import {
+  provideRouter,
+  RouteReuseStrategy,
+  withAutoCleanupInjectors,
+  withComponentInputBinding,
+  withInMemoryScrolling,
+} from '@angular/router';
 import { GlobalErrorHandler } from './core/errors/global-error-handler';
 import { providePrimeNG } from 'primeng/config';
 import { routes } from './app.routes';
@@ -11,6 +17,7 @@ import { MessageService } from 'primeng/api';
 import { provideAnimationsAsync } from '@angular/platform-browser/animations/async';
 import { AUTH_REPOSITORY } from './core/repositories/auth.repository';
 import { SupabaseAuthRepository } from './core/adapters/supabase-auth.repository';
+import { SessionRouteReuseStrategy } from './core/routing/session-route-reuse-strategy';
 
 const CobranzaProPreset = definePreset(Aura, {
   semantic: {
@@ -85,8 +92,10 @@ export const appConfig: ApplicationConfig = {
       withComponentInputBinding(),
       withInMemoryScrolling({
         scrollPositionRestoration: "enabled"
-      })
+      }),
+      withAutoCleanupInjectors(),
     ),
+    { provide: RouteReuseStrategy, useClass: SessionRouteReuseStrategy },
     providePrimeNG({
       license: appEnv.primeNgKey,
       ripple: true,
