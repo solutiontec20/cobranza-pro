@@ -1,4 +1,14 @@
-import { Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import {
+  Component,
+  computed,
+  inject,
+  input,
+  linkedSignal,
+  OnChanges,
+  signal,
+  SimpleChanges,
+} from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import {
   form,
   FormField,
@@ -12,6 +22,7 @@ import {
 } from '@angular/forms/signals';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
+import { filter } from 'rxjs';
 import { MessageService } from 'primeng/api';
 import { ButtonModule } from 'primeng/button';
 import { DialogModule } from 'primeng/dialog';
@@ -63,6 +74,7 @@ import { CollectionRisk } from '../collection.model';
 import { CollectorLoanStore } from './collector-loan.store';
 import { EsDate } from '../../../shared/pipes/es-date';
 import { PenCurrency } from '../../../shared/pipes/pen-currency';
+import { LoanStatementActions } from '../../../shared/ui/loan-statement-actions/loan-statement-actions';
 import { CorrectionRequestsStore } from '../../correction-requests/correction-requests.store';
 
 interface PaymentFormModel {
@@ -130,6 +142,7 @@ type TagSeverity = 'success' | 'warn' | 'danger' | 'secondary' | 'info';
     FormField,
     FormsModule,
     InputNumberModule,
+    LoanStatementActions,
     MessageModule,
     PaginatorModule,
     PenCurrency,
@@ -142,7 +155,7 @@ type TagSeverity = 'success' | 'warn' | 'danger' | 'secondary' | 'info';
   providers: [MessageService],
   templateUrl: './client-detail.html',
 })
-export default class ClientDetail {
+export default class ClientDetail implements OnChanges {
   private readonly router = inject(Router);
   private readonly messageService = inject(MessageService);
   protected readonly store = inject(CollectionDashboardStore);
@@ -200,12 +213,28 @@ export default class ClientDetail {
     label: string;
     value: PaymentMethodFilter;
   }> = [{ label: 'Todos los medios', value: 'all' }, ...this.paymentMethodOptions];
-  readonly installmentStatusFilter = signal<InstallmentStatusFilter>('all');
-  readonly installmentFirst = signal(0);
+  // Filters and page positions return to their defaults whenever the route opens another client.
+  readonly installmentStatusFilter = linkedSignal<string, InstallmentStatusFilter>({
+    source: this.id,
+    computation: () => 'all',
+  });
+  readonly installmentFirst = linkedSignal<string, number>({
+    source: this.id,
+    computation: () => 0,
+  });
   readonly installmentRows = signal(10);
-  readonly paymentStatusFilter = signal<PaymentStatusFilter>('all');
-  readonly paymentMethodFilter = signal<PaymentMethodFilter>('all');
-  readonly paymentFirst = signal(0);
+  readonly paymentStatusFilter = linkedSignal<string, PaymentStatusFilter>({
+    source: this.id,
+    computation: () => 'all',
+  });
+  readonly paymentMethodFilter = linkedSignal<string, PaymentMethodFilter>({
+    source: this.id,
+    computation: () => 'all',
+  });
+  readonly paymentFirst = linkedSignal<string, number>({
+    source: this.id,
+    computation: () => 0,
+  });
   readonly paymentRows = signal(10);
   readonly filteredInstallments = computed(() =>
     filterInstallments(this.installments(), this.installmentStatusFilter()),
@@ -400,30 +429,25 @@ export default class ClientDetail {
   });
 
   constructor() {
-    effect(() => {
-      const customerId = this.id();
-      untracked(() => {
-        this.resetDetailFilters();
-        void this.initialize(customerId);
-      });
-    });
-
-    effect(() => {
-      const change = this.correctionRequestsStore.lastChange();
-      if (
-        change?.eventType !== 'UPDATE' ||
-        change.status !== 'resolved' ||
-        change.requestType !== 'void_payment'
-      ) {
-        return;
-      }
-
-      untracked(() => {
+    this.correctionRequestsStore.changes$
+      .pipe(
+        filter(
+          (change) =>
+            change.eventType === 'UPDATE' &&
+            change.status === 'resolved' &&
+            change.requestType === 'void_payment',
+        ),
+        takeUntilDestroyed(),
+      )
+      .subscribe((change) => {
         const loan = this.loan();
         if (!loan || loan.id !== change.loanId) return;
         void Promise.all([this.loanStore.loadDetail(loan.id), this.store.load()]);
       });
-    });
+  }
+
+  ngOnChanges(changes: SimpleChanges): void {
+    if (changes['id']) void this.initialize(this.id());
   }
 
   changeInstallmentStatus(status: InstallmentStatusFilter): void {
@@ -449,14 +473,6 @@ export default class ClientDetail {
   changePaymentPage(event: { first?: number; rows?: number }): void {
     this.paymentFirst.set(event.first ?? 0);
     this.paymentRows.set(event.rows ?? this.paymentRows());
-  }
-
-  private resetDetailFilters(): void {
-    this.installmentStatusFilter.set('all');
-    this.installmentFirst.set(0);
-    this.paymentStatusFilter.set('all');
-    this.paymentMethodFilter.set('all');
-    this.paymentFirst.set(0);
   }
 
   private async initialize(customerId: string): Promise<void> {

@@ -1,5 +1,8 @@
 import { TestBed } from '@angular/core/testing';
-import { AdminDashboardSummary, CollectorPerformanceEntry } from '../../../core/models/admin-dashboard.model';
+import {
+  AdminDashboardSummary,
+  CollectorPerformanceEntry,
+} from '../../../core/models/admin-dashboard.model';
 import {
   ADMIN_DASHBOARD_REPOSITORY,
   AdminDashboardRepository,
@@ -40,7 +43,9 @@ describe('AdminDashboardStore', () => {
   let store: AdminDashboardStore;
   let repository: {
     getSummary: ReturnType<typeof vi.fn<AdminDashboardRepository['getSummary']>>;
-    listCollectorPerformance: ReturnType<typeof vi.fn<AdminDashboardRepository['listCollectorPerformance']>>;
+    listCollectorPerformance: ReturnType<
+      typeof vi.fn<AdminDashboardRepository['listCollectorPerformance']>
+    >;
   };
 
   beforeEach(() => {
@@ -51,7 +56,10 @@ describe('AdminDashboardStore', () => {
         .mockResolvedValue(performance),
     };
     TestBed.configureTestingModule({
-      providers: [AdminDashboardStore, { provide: ADMIN_DASHBOARD_REPOSITORY, useValue: repository }],
+      providers: [
+        AdminDashboardStore,
+        { provide: ADMIN_DASHBOARD_REPOSITORY, useValue: repository },
+      ],
     });
     store = TestBed.inject(AdminDashboardStore);
   });
@@ -63,13 +71,31 @@ describe('AdminDashboardStore', () => {
     expect(store.error()).toBeNull();
   });
 
-  it('loads the summary and collector performance together', async () => {
+  it('loads the summary and the collector performance together', async () => {
     await store.load();
 
     expect(store.summary()).toEqual(summary);
     expect(store.collectorPerformance()).toEqual(performance);
     expect(store.loading()).toBe(false);
     expect(store.error()).toBeNull();
+  });
+
+  it('does not expose or request any historical financial series', async () => {
+    await store.load();
+
+    expect(Object.keys(repository)).toEqual(['getSummary', 'listCollectorPerformance']);
+    expect('financialSeries' in store).toBe(false);
+    expect('loadFinancialSeries' in store).toBe(false);
+  });
+
+  it('keeps the loaded half visible when only one request fails', async () => {
+    repository.listCollectorPerformance.mockRejectedValueOnce(new Error('rendimiento'));
+
+    await store.load();
+
+    expect(store.summary()).toEqual(summary);
+    expect(store.collectorPerformance()).toEqual([]);
+    expect(store.error()).toBe('rendimiento');
   });
 
   it('surfaces a user-facing message when loading fails', async () => {

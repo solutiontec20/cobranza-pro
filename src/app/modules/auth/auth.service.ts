@@ -3,7 +3,7 @@ import { DestroyRef, Service, computed, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { AppError } from '../../core/errors/app-error';
 import { ChangePinInput, Profile } from '../../core/models/profile.model';
-import { AUTH_REPOSITORY } from '../../core/repositories/auth.repository';
+import { AUTH_REPOSITORY, AuthStateEvent } from '../../core/repositories/auth.repository';
 
 const ACCESS_CLOSED_MESSAGE =
   'El acceso para cobradores está disponible de 7:00 a. m. a 8:00 p. m.';
@@ -16,11 +16,16 @@ export class AuthService {
   private readonly document = inject(DOCUMENT);
   private readonly destroyRef = inject(DestroyRef);
 
-  private readonly _currentUser = signal<Profile | null>(this.getStoredUser());
+  private readonly _currentUser = signal<Profile | null>(null);
   private readonly _collectorAccessClosed = signal(false);
   private accessTimer: ReturnType<typeof setTimeout> | null = null;
   private accessCheck: Promise<boolean> | null = null;
   private accessVerifiedUntil = 0;
+  private initialization: Promise<void> | null = null;
+  private authGeneration = 0;
+  private signOutGeneration = 0;
+  private eventReconciliation: Promise<void> = Promise.resolve();
+  private readonly unsubscribeAuthState: () => void;
 
   readonly currentUser = this._currentUser.asReadonly();
   readonly collectorAccessClosed = this._collectorAccessClosed.asReadonly();
@@ -48,16 +53,31 @@ export class AuthService {
   };
 
   constructor() {
+    this.removeStoredProfile();
+    this.unsubscribeAuthState = this.authRepo.subscribeToAuthStateChanges((event) => {
+      this.handleAuthStateChange(event);
+    });
     this.document.addEventListener('visibilitychange', this.refreshWhenVisible);
     this.destroyRef.onDestroy(() => {
       this.document.removeEventListener('visibilitychange', this.refreshWhenVisible);
       this.clearAccessMonitoring();
+      this.unsubscribeAuthState();
     });
   }
 
+  initialize(): Promise<void> {
+    if (!this.initialization) {
+      const generation = ++this.authGeneration;
+      this.initialization = this.reconcileUser(generation);
+    }
+
+    return this.waitForAuthReconciliation();
+  }
+
   async login(dni: string, pin: string): Promise<Profile> {
+    const signOutGeneration = this.signOutGeneration;
     const profile = await this.authRepo.login(dni, pin);
-    this.saveUser(profile);
+    if (signOutGeneration === this.signOutGeneration) this.saveUser(profile);
 
     if (profile.role === 'collector' && !(await this.ensureCurrentAccess(true))) {
       if (this._collectorAccessClosed()) {
@@ -91,6 +111,7 @@ export class AuthService {
 
   async changePin(input: ChangePinInput): Promise<void> {
     await this.authRepo.changePin(input);
+    this.clearAuthState();
 
     try {
       await this.authRepo.logout();
@@ -101,6 +122,7 @@ export class AuthService {
   }
 
   async logout(): Promise<void> {
+    this.clearAuthState();
     try {
       await this.authRepo.logout();
     } finally {
@@ -164,6 +186,7 @@ export class AuthService {
 
   private async clearSession(): Promise<void> {
     this.clearAccessMonitoring();
+    this.clearAuthState();
     try {
       await this.authRepo.logout();
     } catch {
@@ -177,33 +200,56 @@ export class AuthService {
     await this.router.navigate(['/login'], { queryParams: { accessClosed: '1' } });
   }
 
-  private getStoredUser(): Profile | null {
-    try {
-      const stored = localStorage.getItem('cobranzapro_user');
-      if (!stored) return null;
-      const user = JSON.parse(stored);
-      if (user && user.role) {
-        const role = String(user.role).toLowerCase();
-        if (role === 'administrador' || role === 'admin') user.role = 'admin';
-        else if (role === 'cobrador' || role === 'collector') user.role = 'collector';
-        else if (role === 'supervisor') user.role = 'supervisor';
-        user.mustChangePin = user.mustChangePin === true;
-      }
-      return user;
-    } catch (error) {
-      console.error('Error al leer usuario de localStorage', error);
-      return null;
+  private handleAuthStateChange(event: AuthStateEvent): void {
+    if (event === 'SIGNED_OUT') {
+      this.clearAuthState();
+      return;
     }
+
+    const generation = ++this.authGeneration;
+    this.saveUser(null);
+    this.eventReconciliation = new Promise<void>((resolve) => {
+      queueMicrotask(() => {
+        void this.reconcileUser(generation).then(resolve);
+      });
+    });
+  }
+
+  private async waitForAuthReconciliation(): Promise<void> {
+    await this.initialization;
+
+    let reconciliation: Promise<void>;
+    do {
+      reconciliation = this.eventReconciliation;
+      await reconciliation;
+    } while (reconciliation !== this.eventReconciliation);
+  }
+
+  private async reconcileUser(generation: number): Promise<void> {
+    try {
+      const profile = await this.authRepo.currentUser();
+      if (generation === this.authGeneration) this.saveUser(profile?.active ? profile : null);
+    } catch {
+      if (generation === this.authGeneration) this.saveUser(null);
+    }
+  }
+
+  private removeStoredProfile(): void {
+    try {
+      localStorage.removeItem('cobranzapro_user');
+    } catch {
+      // Storage is only a legacy cache and is never authentication authority.
+    }
+  }
+
+  private clearAuthState(): void {
+    this.authGeneration += 1;
+    this.signOutGeneration += 1;
+    this.saveUser(null);
   }
 
   private saveUser(profile: Profile | null): void {
     this._currentUser.set(profile);
-    if (profile) {
-      localStorage.setItem('cobranzapro_user', JSON.stringify(profile));
-      return;
-    }
-
-    this.clearAccessMonitoring();
-    localStorage.removeItem('cobranzapro_user');
+    if (!profile) this.clearAccessMonitoring();
   }
 }

@@ -1,11 +1,15 @@
 import { InjectionToken } from '@angular/core';
 import {
+  BulkVoidLoanPaymentsInput,
+  BulkVoidLoanPaymentsResult,
   CreateLoanInput,
   Loan,
   LoanClientOption,
+  LoanCollectorOption,
   LoanDetail,
   LoanInstallment,
-  LoanListItem,
+  LoanListPage,
+  LoanListQuery,
   RegisterLoanPaymentInput,
   RegisterLoanPaymentResult,
   RenewLoanInput,
@@ -16,9 +20,11 @@ import {
 } from '../models/loan.model';
 
 export interface LoanRepository {
-  list(): Promise<LoanListItem[]>;
+  listPage(query: LoanListQuery): Promise<LoanListPage>;
 
   listAvailableClients(): Promise<LoanClientOption[]>;
+
+  listCollectorOptions(): Promise<LoanCollectorOption[]>;
 
   getSchedule(loanId: string): Promise<LoanInstallment[]>;
 
@@ -31,6 +37,8 @@ export interface LoanRepository {
   registerPayment(input: RegisterLoanPaymentInput): Promise<RegisterLoanPaymentResult>;
 
   voidPayment(input: VoidLoanPaymentInput): Promise<VoidLoanPaymentResult>;
+
+  voidPaymentsBulk(input: BulkVoidLoanPaymentsInput): Promise<BulkVoidLoanPaymentsResult>;
 
   renew(input: RenewLoanInput): Promise<RenewLoanResult>;
 }

@@ -1,7 +1,10 @@
 import { inject, Service } from '@angular/core';
 import { SupabaseClient } from '@supabase/supabase-js';
 import { AppError } from '../errors/app-error';
-import { AdminDashboardSummary, CollectorPerformanceEntry } from '../models/admin-dashboard.model';
+import {
+  AdminDashboardSummary,
+  CollectorPerformanceEntry,
+} from '../models/admin-dashboard.model';
 import { AdminDashboardRepository } from '../repositories/admin-dashboard.repository';
 import { Database } from '../supabase/database.types';
 import { SUPABASE } from '../supabase/supabase-client';
@@ -91,7 +94,11 @@ export class SupabaseAdminDashboardRepository implements AdminDashboardRepositor
     }
 
     if (message.includes('Only administrators or supervisors may view the dashboard')) {
-      return new AppError('AUTH_UNAUTHORIZED', 'Solo un administrador o supervisor puede ver el dashboard.', error);
+      return new AppError(
+        'AUTH_UNAUTHORIZED',
+        'Solo un administrador o supervisor puede ver el dashboard.',
+        error,
+      );
     }
 
     return this.toAppError(error, 'No se pudo cargar el dashboard.');
@@ -101,21 +108,35 @@ export class SupabaseAdminDashboardRepository implements AdminDashboardRepositor
     const code = this.errorCode(error);
 
     if (code === '42501') {
-      return new AppError('AUTH_UNAUTHORIZED', 'No tenés permisos para realizar esta acción.', error);
+      return new AppError(
+        'AUTH_UNAUTHORIZED',
+        'No tenés permisos para realizar esta acción.',
+        error,
+      );
     }
 
     return new AppError('SUPABASE_RPC', fallbackMessage, error);
   }
 
   private errorCode(error: unknown): string {
-    if (typeof error === 'object' && error !== null && 'code' in error && typeof error.code === 'string') {
+    if (
+      typeof error === 'object' &&
+      error !== null &&
+      'code' in error &&
+      typeof error.code === 'string'
+    ) {
       return error.code;
     }
     return '';
   }
 
   private errorMessage(error: unknown): string {
-    if (typeof error === 'object' && error !== null && 'message' in error && typeof error.message === 'string') {
+    if (
+      typeof error === 'object' &&
+      error !== null &&
+      'message' in error &&
+      typeof error.message === 'string'
+    ) {
       return error.message;
     }
     return '';

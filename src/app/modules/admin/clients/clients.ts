@@ -1,5 +1,5 @@
-import { Component, computed, effect, inject, linkedSignal, signal } from '@angular/core';
-import { toSignal } from '@angular/core/rxjs-interop';
+import { Component, computed, inject, linkedSignal, signal } from '@angular/core';
+import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router } from '@angular/router';
 import {
   form,
@@ -19,8 +19,9 @@ import { SelectModule } from 'primeng/select';
 import { SkeletonModule } from 'primeng/skeleton';
 import { TableModule } from 'primeng/table';
 import { TagModule } from 'primeng/tag';
-import { map } from 'rxjs';
+import { Subject, debounceTime, distinctUntilChanged, map, startWith } from 'rxjs';
 import { ClientListItem } from '../../../core/models/client.model';
+import { AccessControlService } from '../../../core/services/access-control.service';
 import { DigitsOnly } from '../../../shared/directives/digits-only';
 import { PenCurrency } from '../../../shared/pipes/pen-currency';
 import { ClientsStore } from './clients.store';
@@ -65,14 +66,21 @@ const emptyModel = (): ClientFormModel => ({
 })
 export default class Clients {
   protected readonly store = inject(ClientsStore);
+  protected readonly access = inject(AccessControlService);
+  protected readonly canEditClients = computed(() =>
+    this.access.canAny(['clients.update', 'clients.reassign', 'clients.deactivate']),
+  );
   private readonly messageService = inject(MessageService);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
 
-  private readonly collectorIdFromUrl = toSignal(
-    this.route.queryParamMap.pipe(map((params) => params.get('collectorId') ?? '')),
-    { initialValue: this.route.snapshot.queryParamMap.get('collectorId') ?? '' },
+  private readonly collectorIdInUrl$ = this.route.queryParamMap.pipe(
+    map((params) => params.get('collectorId') ?? ''),
   );
+  private readonly collectorIdFromUrl = toSignal(this.collectorIdInUrl$, {
+    initialValue: this.route.snapshot.queryParamMap.get('collectorId') ?? '',
+  });
+  private readonly searchInput = new Subject<string>();
 
   protected readonly loadingRows = [1, 2, 3];
   protected readonly searchQuery = signal('');
@@ -108,19 +116,20 @@ export default class Clients {
   constructor() {
     void this.store.initialize(this.collectorIdFromUrl() || null);
 
-    effect(() => {
-      void this.store.setCollectorFilter(this.collectorIdFromUrl() || null);
-    });
+    this.collectorIdInUrl$
+      .pipe(distinctUntilChanged(), takeUntilDestroyed())
+      .subscribe((collectorId) => void this.store.setCollectorFilter(collectorId || null));
 
-    effect((onCleanup) => {
-      const search = this.searchQuery();
-      const timer = setTimeout(() => void this.store.setSearch(search), 300);
-      onCleanup(() => clearTimeout(timer));
-    });
+    // Start from the (empty) search box: the route-level store keeps the previous visit's search.
+    this.searchInput
+      .pipe(startWith(this.searchQuery()), debounceTime(300), takeUntilDestroyed())
+      .subscribe((search) => void this.store.setSearch(search));
   }
 
   protected updateSearch(event: Event): void {
-    this.searchQuery.set((event.target as HTMLInputElement).value);
+    const search = (event.target as HTMLInputElement).value;
+    this.searchQuery.set(search);
+    this.searchInput.next(search);
   }
 
   protected updateCollector(event: Event): void {

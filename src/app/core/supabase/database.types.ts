@@ -902,6 +902,109 @@ export type Database = {
       };
     };
     Functions: {
+      admin_list_access_roles: {
+        Args: Record<PropertyKey, never>;
+        Returns: {
+          role_id: string;
+          slug: string;
+          name: string;
+          description: string;
+          active: boolean;
+          is_system: boolean;
+          assigned_users: number;
+          permissions: string[];
+        }[];
+      };
+      admin_get_access_role: {
+        Args: { p_role_id: string };
+        Returns: Json;
+      };
+      admin_create_access_role: {
+        Args: {
+          p_name: string;
+          p_description: string;
+          p_permission_codes: string[];
+          p_reason: string;
+        };
+        Returns: string;
+      };
+      admin_update_access_role: {
+        Args: {
+          p_role_id: string;
+          p_name: string;
+          p_description: string;
+          p_permission_codes: string[];
+          p_reason: string;
+        };
+        Returns: undefined;
+      };
+      admin_set_access_role_active: {
+        Args: { p_role_id: string; p_active: boolean; p_reason: string };
+        Returns: undefined;
+      };
+      admin_list_access_assignments: {
+        Args: Record<PropertyKey, never>;
+        Returns: {
+          profile_id: string;
+          full_name: string;
+          dni: string;
+          base_role: Database['public']['Enums']['app_role'];
+          access_role_id: string | null;
+          access_role_slug: string | null;
+          access_role_name: string | null;
+        }[];
+      };
+      admin_assign_access_role: {
+        Args: { p_profile_id: string; p_role_id: string; p_reason: string };
+        Returns: undefined;
+      };
+      admin_get_collector_access_schedule: {
+        Args: Record<PropertyKey, never>;
+        Returns: { start_time: string; end_time: string; timezone: string }[];
+      };
+      admin_update_collector_access_schedule: {
+        Args: { p_start_time: string; p_end_time: string; p_reason: string };
+        Returns: undefined;
+      };
+      admin_analytics_collectors: {
+        Args: { p_end: string; p_start: string };
+        Returns: {
+          clients_attended: number;
+          collected_amount: number;
+          collector_dni: string;
+          collector_id: string;
+          collector_name: string;
+          interest_collected: number;
+          loan_disbursements: number;
+          net_profit: number;
+          operating_expenses: number;
+          payments_count: number;
+        }[];
+      };
+      admin_analytics_expense_categories: {
+        Args: { p_collector_id?: string; p_end: string; p_start: string };
+        Returns: {
+          category: Database['public']['Enums']['cash_expense_category'];
+          expense_count: number;
+          spent_amount: number;
+        }[];
+      };
+      admin_analytics_series: {
+        Args: { p_bucket: string; p_collector_id?: string; p_end: string; p_start: string };
+        Returns: {
+          bucket_end: string;
+          bucket_start: string;
+          collected_amount: number;
+          interest_collected: number;
+          loan_disbursements: number;
+          net_profit: number;
+          operating_expenses: number;
+          payments_count: number;
+          scheduled_amount: number;
+          scheduled_collected: number;
+          scheduled_due_to_date: number;
+        }[];
+      };
       admin_create_collector_profile: {
         Args: { p_dni: string; p_full_name: string; p_phone?: string; p_user_id: string };
         Returns: {
@@ -990,6 +1093,21 @@ export type Database = {
           total_esperado: number;
         }[];
       };
+      admin_dashboard_financial_series: {
+        Args: {
+          p_granularity: string;
+          p_reference_date: string;
+        };
+        Returns: {
+          bucket_end: string;
+          bucket_start: string;
+          collected_amount: number;
+          interest_collected: number;
+          loan_disbursements: number;
+          net_profit: number;
+          operating_expenses: number;
+        }[];
+      };
       admin_list_collectors: {
         Args: Record<PropertyKey, never>;
         Returns: {
@@ -1000,6 +1118,60 @@ export type Database = {
           full_name: string;
           id: string;
           phone: string;
+        }[];
+      };
+      admin_list_clients_page: {
+        Args: {
+          p_collector_id?: string;
+          p_page_index?: number;
+          p_page_size?: number;
+          p_search?: string;
+        };
+        Returns: {
+          active: boolean | null;
+          address: string | null;
+          collector_id: string | null;
+          collector_name: string | null;
+          created_at: string | null;
+          document_number: string | null;
+          full_name: string | null;
+          id: string | null;
+          is_blacklisted: boolean | null;
+          max_overdue_days: number | null;
+          notes: string | null;
+          outstanding_amount: number | null;
+          phone: string | null;
+          total_count: number;
+        }[];
+      };
+      admin_list_loans_page: {
+        Args: {
+          p_collector_id?: string;
+          p_frequency?: Database['public']['Enums']['loan_frequency'];
+          p_page_index?: number;
+          p_page_size?: number;
+          p_search?: string;
+          p_status?: Database['public']['Enums']['loan_status'];
+        };
+        Returns: {
+          balance: number;
+          client_dni: string;
+          client_name: string;
+          collector_id: string;
+          collector_name: string;
+          created_at: string;
+          customer_id: string;
+          end_date: string;
+          frequency: Database['public']['Enums']['loan_frequency'];
+          id: string;
+          installment_amount: number;
+          installment_count: number;
+          interest_rate_percent: number;
+          principal_amount: number;
+          started_on: string;
+          status: Database['public']['Enums']['loan_status'];
+          total_amount: number;
+          total_count: number;
         }[];
       };
       admin_prepare_collector_pin_reset: {
@@ -1152,6 +1324,10 @@ export type Database = {
           role: Database['public']['Enums']['app_role'];
           server_now: string;
         }[];
+      };
+      current_access_context: {
+        Args: Record<PropertyKey, never>;
+        Returns: Json;
       };
       list_correction_requests: {
         Args: {
@@ -1410,6 +1586,15 @@ export type Database = {
           loan_id: string;
           payment_id: string;
           remaining_balance: number;
+        }[];
+      };
+      void_payments_bulk: {
+        Args: { p_loan_id: string; p_payment_ids: string[]; p_reason: string };
+        Returns: {
+          loan_id: string;
+          remaining_balance: number;
+          voided_amount: number;
+          voided_count: number;
         }[];
       };
     };

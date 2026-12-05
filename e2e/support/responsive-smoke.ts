@@ -1,4 +1,10 @@
+import { Buffer } from 'node:buffer';
+import { env } from 'node:process';
 import { expect, Page, test } from '@playwright/test';
+import {
+  ACCESS_PERMISSION_CODES,
+  AccessPermission,
+} from '../../src/app/core/models/access-control.model';
 
 export const responsiveViewports = [
   { name: 'mobile', width: 360, height: 800 },
@@ -27,20 +33,151 @@ interface BrowserErrors {
   page: string[];
 }
 
+/** Permissions the default supervisor role does NOT have (admin-only capabilities). */
+const ADMIN_ONLY_PERMISSIONS: readonly AccessPermission[] = [
+  'loans.create',
+  'collectors.manage',
+  'collectors.reset_pin',
+  'roles.manage',
+];
+
+/** What `current_access_context` would return for the stored profile. */
+function accessContextFor(profile: SmokeProfile | null, override?: readonly AccessPermission[]) {
+  if (!profile || profile.role === 'collector') {
+    return {
+      baseRole: profile?.role ?? 'admin',
+      accessRole: null,
+      permissions: [],
+      updatedAt: null,
+      operational: false,
+    };
+  }
+
+  const permissions =
+    override ??
+    (profile.role === 'admin'
+      ? ACCESS_PERMISSION_CODES
+      : ACCESS_PERMISSION_CODES.filter((code) => !ADMIN_ONLY_PERMISSIONS.includes(code)));
+
+  return {
+    baseRole: profile.role,
+    accessRole: override
+      ? 'custom_e2e'
+      : profile.role === 'admin'
+        ? 'system_administrator'
+        : 'supervisor_default',
+    permissions,
+    updatedAt: null,
+    operational: true,
+  };
+}
+
+/** supabase-js persists the session under `sb-<project-ref>-auth-token`. */
+function supabaseSessionKey(): string {
+  const url = env['NG_APP_SUPABASE_URL'];
+  if (!url) {
+    throw new Error('NG_APP_SUPABASE_URL is required to seed the e2e session (see .env.template).');
+  }
+
+  return `sb-${new URL(url).hostname.split('.')[0]}-auth-token`;
+}
+
+const base64Url = (value: object) => Buffer.from(JSON.stringify(value)).toString('base64url');
+
+/** A session far from expiring, so supabase-js never tries to refresh it over the network. */
+function fakeSession(profile: SmokeProfile) {
+  const expiresAt = Math.floor(Date.now() / 1000) + 365 * 24 * 60 * 60;
+  const user = {
+    id: profile.id,
+    aud: 'authenticated',
+    role: 'authenticated',
+    email: `${profile.dni}@auth.cobranzapro.local`,
+    app_metadata: {},
+    user_metadata: {},
+    created_at: '2026-01-01T00:00:00.000Z',
+  };
+  const accessToken = [
+    base64Url({ alg: 'HS256', typ: 'JWT' }),
+    base64Url({ sub: profile.id, role: 'authenticated', aud: 'authenticated', exp: expiresAt }),
+    'e2e-signature',
+  ].join('.');
+
+  return {
+    user,
+    session: {
+      access_token: accessToken,
+      refresh_token: 'e2e-refresh-token',
+      token_type: 'bearer',
+      expires_in: 365 * 24 * 60 * 60,
+      expires_at: expiresAt,
+      user,
+    },
+  };
+}
+
+/**
+ * The app trusts only the Supabase session, never a profile cached by the page. Seeds a fake session
+ * and answers the two requests that validate it: `auth/v1/user` and the `profiles` row of the user.
+ */
+async function seedSession(page: Page, profile: SmokeProfile | null): Promise<void> {
+  const key = supabaseSessionKey();
+  const seeded = profile ? fakeSession(profile) : null;
+
+  await page.addInitScript(
+    ({ storageKey, session }) => {
+      if (session) {
+        localStorage.setItem(storageKey, JSON.stringify(session));
+      } else {
+        localStorage.removeItem(storageKey);
+      }
+    },
+    { storageKey: key, session: seeded?.session ?? null },
+  );
+
+  if (!profile || !seeded) return;
+
+  await page.route('**/auth/v1/user', (route) =>
+    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(seeded.user) }),
+  );
+  await page.route('**/auth/v1/logout*', (route) => route.fulfill({ status: 204 }));
+}
+
 export async function prepareResponsiveSmoke(
   page: Page,
   profile: SmokeProfile | null,
+  options: { accessPermissions?: readonly AccessPermission[] } = {},
 ): Promise<BrowserErrors> {
-  await page.addInitScript((storedProfile) => {
-    if (storedProfile) {
-      localStorage.setItem('cobranzapro_user', JSON.stringify(storedProfile));
-    } else {
-      localStorage.removeItem('cobranzapro_user');
-    }
-  }, profile);
+  await seedSession(page, profile);
 
   await page.route('**/rest/v1/**', async (route) => {
-    const pathname = new URL(route.request().url()).pathname;
+    const url = new URL(route.request().url());
+    const pathname = url.pathname;
+
+    if (profile && pathname.endsWith('/profiles') && url.searchParams.get('id')?.startsWith('eq.')) {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          id: profile.id,
+          dni: profile.dni,
+          full_name: profile.fullName,
+          role: profile.role,
+          active: profile.active,
+          must_change_pin: profile.mustChangePin,
+        }),
+      });
+      return;
+    }
+
+    if (pathname.endsWith('/rpc/current_access_context')) {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify(accessContextFor(profile, options.accessPermissions)),
+      });
+      return;
+    }
+
     const body = pathname.endsWith('/rpc/current_access_status')
       ? [
           {

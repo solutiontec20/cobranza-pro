@@ -1,4 +1,13 @@
-import { Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import {
+  Component,
+  OnChanges,
+  SimpleChanges,
+  computed,
+  inject,
+  input,
+  linkedSignal,
+  signal,
+} from '@angular/core';
 import {
   form,
   FormField,
@@ -13,6 +22,7 @@ import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { MessageService } from 'primeng/api';
 import { ButtonModule } from 'primeng/button';
+import { CheckboxModule } from 'primeng/checkbox';
 import { DialogModule } from 'primeng/dialog';
 import { InputNumberModule } from 'primeng/inputnumber';
 import { MessageModule } from 'primeng/message';
@@ -45,11 +55,15 @@ import {
   VoidReasonCode,
 } from '../../../../core/models/void-reason.model';
 import { EsDate } from '../../../../shared/pipes/es-date';
+import { AccessControlService } from '../../../../core/services/access-control.service';
 import { PenCurrency } from '../../../../shared/pipes/pen-currency';
+import { LoanStatementActions } from '../../../../shared/ui/loan-statement-actions/loan-statement-actions';
 import {
   calculateLoanPaymentSummary,
   calculateLoanSummary,
+  canEditLoan,
   firstDueOn,
+  summarizePaymentSelection,
   toDateInput,
 } from '../loan-calculations';
 import {
@@ -118,11 +132,13 @@ const emptyRenewModel = (principal = 100): RenewFormModel => ({
   selector: 'app-admin-loan-detail',
   imports: [
     ButtonModule,
+    CheckboxModule,
     DialogModule,
     EsDate,
     FormField,
     FormsModule,
     InputNumberModule,
+    LoanStatementActions,
     MessageModule,
     PaginatorModule,
     PenCurrency,
@@ -134,8 +150,9 @@ const emptyRenewModel = (principal = 100): RenewFormModel => ({
   ],
   templateUrl: `./loan-detail.html`,
 })
-export default class LoanDetailPage {
+export default class LoanDetailPage implements OnChanges {
   protected readonly store = inject(LoansStore);
+  protected readonly access = inject(AccessControlService);
   private readonly router = inject(Router);
   private readonly messageService = inject(MessageService);
 
@@ -185,12 +202,22 @@ export default class LoanDetailPage {
     label: string;
     value: PaymentMethodFilter;
   }> = [{ label: 'Todos los medios', value: 'all' }, ...this.paymentMethodOptions];
-  protected readonly installmentStatusFilter = signal<InstallmentStatusFilter>('all');
-  protected readonly installmentFirst = signal(0);
+  // Per-loan view state: it goes back to its default whenever the routed loan changes.
+  protected readonly installmentStatusFilter = linkedSignal<string, InstallmentStatusFilter>({
+    source: this.loanId,
+    computation: () => 'all',
+  });
+  protected readonly installmentFirst = linkedSignal({ source: this.loanId, computation: () => 0 });
   protected readonly installmentRows = signal(10);
-  protected readonly paymentStatusFilter = signal<PaymentStatusFilter>('all');
-  protected readonly paymentMethodFilter = signal<PaymentMethodFilter>('all');
-  protected readonly paymentFirst = signal(0);
+  protected readonly paymentStatusFilter = linkedSignal<string, PaymentStatusFilter>({
+    source: this.loanId,
+    computation: () => 'all',
+  });
+  protected readonly paymentMethodFilter = linkedSignal<string, PaymentMethodFilter>({
+    source: this.loanId,
+    computation: () => 'all',
+  });
+  protected readonly paymentFirst = linkedSignal({ source: this.loanId, computation: () => 0 });
   protected readonly paymentRows = signal(10);
   protected readonly filteredInstallments = computed(() =>
     filterInstallments(this.detail()?.installments ?? [], this.installmentStatusFilter()),
@@ -214,6 +241,23 @@ export default class LoanDetailPage {
   protected readonly visiblePayments = computed(() =>
     pageItems(this.filteredPayments(), this.paymentPageFirst(), this.paymentRows()),
   );
+  protected readonly selectedPaymentIds = linkedSignal<string, ReadonlySet<string>>({
+    source: this.loanId,
+    computation: () => new Set(),
+  });
+  protected readonly postedPayments = computed(() =>
+    (this.detail()?.payments ?? []).filter((payment) => payment.status === 'posted'),
+  );
+  protected readonly paymentSelectionSummary = computed(() =>
+    summarizePaymentSelection(this.detail()?.payments ?? [], this.selectedPaymentIds()),
+  );
+  protected readonly allPostedPaymentsSelected = computed(() => {
+    const postedPayments = this.postedPayments();
+    const selectedIds = this.selectedPaymentIds();
+    return (
+      postedPayments.length > 0 && postedPayments.every((payment) => selectedIds.has(payment.id))
+    );
+  });
   protected readonly paymentDialogVisible = signal(false);
   protected readonly paymentResult = signal<RegisterLoanPaymentResult | null>(null);
   protected readonly paymentModel = signal<PaymentFormModel>(emptyPaymentModel());
@@ -222,7 +266,20 @@ export default class LoanDetailPage {
     required(path.paymentMethod, { message: 'Selecciona el medio de pago.' });
     maxLength(path.notes, 500, { message: 'La observación no puede superar 500 caracteres.' });
   });
-  protected readonly voidPaymentTarget = signal<LoanPaymentRecord | null>(null);
+  protected readonly voidPaymentTarget = linkedSignal<string, LoanPaymentRecord | null>({
+    source: this.loanId,
+    computation: () => null,
+  });
+  protected readonly bulkVoidDialogVisible = linkedSignal({
+    source: this.loanId,
+    computation: () => false,
+  });
+  protected readonly voidPaymentDialogVisible = computed(
+    () => this.bulkVoidDialogVisible() || this.voidPaymentTarget() !== null,
+  );
+  protected readonly voidPaymentDialogHeader = computed(() =>
+    this.bulkVoidDialogVisible() ? 'Anular pagos seleccionados' : 'Anular pago',
+  );
   protected readonly voidPaymentModel = signal<VoidPaymentModel>({
     reasonCode: '',
     customReason: '',
@@ -315,7 +372,7 @@ export default class LoanDetailPage {
   });
   protected readonly canEdit = computed(() => {
     const detail = this.detail();
-    return detail?.loan.status === 'active' && detail.payments.length === 0;
+    return detail ? canEditLoan(detail.loan.status, detail.payments) : false;
   });
   /**
    * Mirrors `renew_loan`'s server-side rule: a loan can only be renewed while active or fully
@@ -405,14 +462,8 @@ export default class LoanDetailPage {
       : result.remainingBalance;
   });
 
-  constructor() {
-    effect(() => {
-      const loanId = this.loanId();
-      untracked(() => {
-        this.resetDetailFilters();
-        void this.store.loadDetail(loanId);
-      });
-    });
+  ngOnChanges(changes: SimpleChanges): void {
+    if (changes['loanId']) void this.store.loadDetail(this.loanId());
   }
 
   protected changeInstallmentStatus(status: InstallmentStatusFilter): void {
@@ -438,14 +489,6 @@ export default class LoanDetailPage {
   protected changePaymentPage(event: { first?: number; rows?: number }): void {
     this.paymentFirst.set(event.first ?? 0);
     this.paymentRows.set(event.rows ?? this.paymentRows());
-  }
-
-  private resetDetailFilters(): void {
-    this.installmentStatusFilter.set('all');
-    this.installmentFirst.set(0);
-    this.paymentStatusFilter.set('all');
-    this.paymentMethodFilter.set('all');
-    this.paymentFirst.set(0);
   }
 
   protected startEditing(): void {
@@ -542,23 +585,88 @@ export default class LoanDetailPage {
     this.store.clearError();
     this.voidPaymentModel.set({ reasonCode: '', customReason: '' });
     this.voidPaymentForm().reset();
+    this.bulkVoidDialogVisible.set(false);
     this.voidPaymentTarget.set(payment);
+  }
+
+  protected isPaymentSelected(paymentId: string): boolean {
+    return this.selectedPaymentIds().has(paymentId);
+  }
+
+  protected setPaymentSelected(payment: LoanPaymentRecord, selected: boolean): void {
+    if (payment.status !== 'posted') return;
+    this.selectedPaymentIds.update((current) => {
+      const next = new Set(current);
+      if (selected) next.add(payment.id);
+      else next.delete(payment.id);
+      return next;
+    });
+  }
+
+  protected setAllPostedPaymentsSelected(selected: boolean): void {
+    this.selectedPaymentIds.set(
+      selected ? new Set(this.postedPayments().map((payment) => payment.id)) : new Set(),
+    );
+  }
+
+  protected clearPaymentSelection(): void {
+    this.selectedPaymentIds.set(new Set());
+  }
+
+  protected openBulkVoidPaymentDialog(): void {
+    const selectedCount = this.paymentSelectionSummary().selectedCount;
+    if (selectedCount === 0 || selectedCount > 100) return;
+    this.store.clearError();
+    this.voidPaymentModel.set({ reasonCode: '', customReason: '' });
+    this.voidPaymentForm().reset();
+    this.voidPaymentTarget.set(null);
+    this.bulkVoidDialogVisible.set(true);
   }
 
   protected closeVoidPaymentDialog(): void {
     if (this.store.voidingPayment()) return;
     this.voidPaymentTarget.set(null);
+    this.bulkVoidDialogVisible.set(false);
     this.store.clearError();
   }
 
   protected submitVoidPayment(): void {
     const payment = this.voidPaymentTarget();
-    if (!payment) return;
+    const bulkVoid = this.bulkVoidDialogVisible();
+    if (!payment && !bulkVoid) return;
 
     void submit(this.voidPaymentForm, async () => {
       const model = this.voidPaymentModel();
       const reason = resolveVoidReason(model.reasonCode, model.customReason);
       if (!reason) return;
+
+      if (bulkVoid) {
+        const selectedIds = this.selectedPaymentIds();
+        const paymentIds = this.postedPayments()
+          .filter((postedPayment) => selectedIds.has(postedPayment.id))
+          .map((postedPayment) => postedPayment.id);
+        if (paymentIds.length === 0 || paymentIds.length > 100) return;
+
+        const result = await this.store.voidPaymentsBulk({
+          loanId: this.loanId(),
+          paymentIds,
+          reason,
+        });
+
+        if (result) {
+          this.bulkVoidDialogVisible.set(false);
+          this.clearPaymentSelection();
+          this.messageService.add({
+            severity: 'success',
+            summary: 'Pagos anulados',
+            detail: `${result.voidedCount} pagos por S/ ${result.voidedAmount.toFixed(2)} fueron anulados y auditados.`,
+            life: 5000,
+          });
+        }
+        return;
+      }
+
+      if (!payment) return;
 
       const succeeded = await this.store.voidPayment({
         paymentId: payment.id,
@@ -568,6 +676,7 @@ export default class LoanDetailPage {
 
       if (succeeded) {
         this.voidPaymentTarget.set(null);
+        this.setPaymentSelected(payment, false);
         this.messageService.add({
           severity: 'success',
           summary: 'Pago anulado',

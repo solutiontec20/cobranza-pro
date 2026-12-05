@@ -95,10 +95,13 @@ describe('SupabaseAdminDashboardRepository', () => {
     ]);
   });
 
-  it('translates an authorization error into a user-facing AppError', async () => {
+  it('translates dashboard authorization errors into a user-facing AppError', async () => {
     rpc.mockResolvedValueOnce({
       data: null,
-      error: { code: '42501', message: 'Only administrators or supervisors may view the dashboard' },
+      error: {
+        code: '42501',
+        message: 'Only administrators or supervisors may view the dashboard',
+      },
     });
 
     await expect(repository.getSummary()).rejects.toMatchObject({ code: 'AUTH_UNAUTHORIZED' });

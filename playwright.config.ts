@@ -1,5 +1,9 @@
-import { env } from 'node:process';
+import { existsSync } from 'node:fs';
+import process, { env } from 'node:process';
 import { defineConfig, devices } from '@playwright/test';
+
+// Same source the dev server reads (`@ngx-env/builder`); variables already in the environment win.
+if (existsSync('.env')) process.loadEnvFile('.env');
 
 const localUrl = 'http://127.0.0.1:4200';
 const remoteUrl = env['PLAYWRIGHT_BASE_URL'];
@@ -12,7 +16,10 @@ export default defineConfig({
   forbidOnly: isCI,
   failOnFlakyTests: isCI,
 
-  retries: isCI ? 2 : 0,
+  // A flaky test already fails the run in CI, so extra retries only burn time; one keeps the trace.
+  retries: isCI ? 1 : 0,
+  // A broken shared helper fails every test: stop early instead of retrying all of them.
+  maxFailures: isCI ? 5 : 0,
   workers: isCI ? 1 : undefined,
 
   reporter: 'html',
