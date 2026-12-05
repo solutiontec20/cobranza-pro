@@ -259,8 +259,13 @@ export function toDailyControlCsv(rows: DailyControlRow[]): string {
   return `\uFEFF${[headers, ...values].map((row) => row.map(csvCell).join(';')).join('\r\n')}\r\n`;
 }
 
+const FORMULA_TRIGGER = /^[=+\-@\t\r]/;
+const PLAIN_NUMBER = /^-?\d+(\.\d+)?$/;
+
+/** Prefixes text that a spreadsheet would run as a formula (CSV injection); numbers stay numeric. */
 function csvCell(value: string): string {
-  return `"${value.replaceAll('"', '""')}"`;
+  const safeValue = FORMULA_TRIGGER.test(value) && !PLAIN_NUMBER.test(value) ? `'${value}` : value;
+  return `"${safeValue.replaceAll('"', '""')}"`;
 }
 
 function statusLabel(status: DailyControlStatus): string {
