@@ -259,7 +259,8 @@ export function toDailyControlCsv(rows: DailyControlRow[]): string {
   return `\uFEFF${[headers, ...values].map((row) => row.map(csvCell).join(';')).join('\r\n')}\r\n`;
 }
 
-const FORMULA_TRIGGER = /^[=+\-@\t\r]/;
+// OWASP CSV injection triggers, including line feed and the full-width ＝ ＋ － ＠ some locales evaluate.
+const FORMULA_TRIGGER = /^[=+\-@\t\r\n\uFF1D\uFF0B\uFF0D\uFF20]/;
 const PLAIN_NUMBER = /^-?\d+(\.\d+)?$/;
 
 /** Prefixes text that a spreadsheet would run as a formula (CSV injection); numbers stay numeric. */

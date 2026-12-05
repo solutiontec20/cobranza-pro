@@ -32,6 +32,11 @@ describe('toDailyControlCsv', () => {
     ['-', '-2+3', `"'-2+3"`],
     ['a tab', '\t=1+1', `"'\t=1+1"`],
     ['a carriage return', '\r=1+1', `"'\r=1+1"`],
+    ['a line feed', '\n=1+1', `"'\n=1+1"`],
+    ['a full-width =', '＝1+1', `"'＝1+1"`],
+    ['a full-width +', '＋1+1', `"'＋1+1"`],
+    ['a full-width -', '－2+3', `"'－2+3"`],
+    ['a full-width @', '＠SUM(1+1)', `"'＠SUM(1+1)"`],
   ])('stops a collector name starting with %s from running as a formula', (_, name, cell) => {
     const csv = toDailyControlCsv([{ ...row, collectorName: name }]);
 
