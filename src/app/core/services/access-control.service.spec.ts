@@ -100,6 +100,35 @@ describe('AccessControlService', () => {
     expect(getCurrentContext).toHaveBeenCalledTimes(2);
   });
 
+  it('keeps the verified permissions while they are being revalidated', async () => {
+    await service.ensureLoaded();
+    let resolveReload!: (value: AccessContext) => void;
+    getCurrentContext.mockImplementationOnce(
+      () => new Promise<AccessContext>((resolve) => (resolveReload = resolve)),
+    );
+
+    const reloading = service.reload();
+    TestBed.tick();
+    await vi.waitFor(() => expect(getCurrentContext).toHaveBeenCalledTimes(2));
+
+    expect(service.can('clients.view')).toBe(true);
+
+    resolveReload(context({ permissions: ['dashboard.view'] }));
+    await expect(reloading).resolves.toBe(true);
+    expect(service.can('clients.view')).toBe(false);
+  });
+
+  it('retries a failed load the next time the context is required', async () => {
+    getCurrentContext.mockRejectedValueOnce(new AppError('NETWORK', 'Sin conexión.'));
+    await expect(service.ensureLoaded()).resolves.toBe(false);
+
+    await expect(service.ensureLoaded()).resolves.toBe(true);
+
+    expect(service.can('clients.view')).toBe(true);
+    expect(service.error()).toBeNull();
+    expect(getCurrentContext).toHaveBeenCalledTimes(2);
+  });
+
   it('never requests permissions for collectors or anonymous sessions', async () => {
     currentUser.set(profile({ id: 'collector-1', role: 'collector' }));
     await expect(service.ensureLoaded()).resolves.toBe(false);
@@ -148,6 +177,8 @@ describe('AccessControlService', () => {
     );
 
     const pending = service.ensureLoaded();
+    // The resource starts the request on the next change detection, not synchronously.
+    await vi.waitFor(() => expect(getCurrentContext).toHaveBeenCalledOnce());
     currentUser.set(profile({ id: 'admin-2', fullName: 'Other admin' }));
     getCurrentContext.mockResolvedValue(context({ permissions: ['analytics.view'] }));
     await service.reload();
@@ -157,6 +188,33 @@ describe('AccessControlService', () => {
 
     expect(service.can('analytics.view')).toBe(true);
     expect(service.can('loans.void')).toBe(false);
+  });
+
+  it('reloads the context when the verified administrator returns after a transient auth event', async () => {
+    await service.ensureLoaded();
+    TestBed.tick();
+    expect(service.can('clients.view')).toBe(true);
+
+    // supabase-js re-emits SIGNED_IN when the tab becomes visible again and AuthService
+    // drops the user until the profile is verified again.
+    currentUser.set(null);
+    TestBed.tick();
+    expect(service.ready()).toBe(false);
+
+    currentUser.set(profile());
+    TestBed.tick();
+
+    await vi.waitFor(() => expect(service.ready()).toBe(true));
+    expect(service.can('clients.view')).toBe(true);
+    expect(getCurrentContext).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not load the context on its own while the administrator must change the PIN', () => {
+    currentUser.set(profile({ mustChangePin: true }));
+    TestBed.tick();
+
+    expect(getCurrentContext).not.toHaveBeenCalled();
+    expect(service.ready()).toBe(false);
   });
 
   it('forgets every permission when the session ends', async () => {

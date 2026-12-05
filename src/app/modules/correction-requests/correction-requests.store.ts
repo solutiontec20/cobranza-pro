@@ -1,4 +1,5 @@
-import { computed, inject, Injectable, signal } from '@angular/core';
+import { computed, DestroyRef, inject, Injectable, signal } from '@angular/core';
+import { Observable, Subject } from 'rxjs';
 import { AppError } from '../../core/errors/app-error';
 import {
   CorrectionRequest,
@@ -17,6 +18,10 @@ import { CORRECTION_REQUEST_REPOSITORY } from '../../core/repositories/correctio
 @Injectable()
 export class CorrectionRequestsStore {
   private readonly repository = inject(CORRECTION_REQUEST_REPOSITORY);
+  // Realtime changes are events, not state: every change must reach its subscribers once, and
+  // consumers created later must not replay an old one.
+  private readonly changesSubject = new Subject<CorrectionRequestChange>();
+  readonly changes$: Observable<CorrectionRequestChange> = this.changesSubject.asObservable();
 
   readonly requests = signal<CorrectionRequest[]>([]);
   readonly notificationRequests = signal<CorrectionRequest[]>([]);
@@ -24,7 +29,6 @@ export class CorrectionRequestsStore {
   readonly pendingCount = signal(0);
   readonly unreadCount = signal(0);
   readonly realtimeConnected = signal(false);
-  readonly lastChange = signal<CorrectionRequestChange | null>(null);
   readonly loading = signal(false);
   readonly saving = signal(false);
   readonly error = signal<string | null>(null);
@@ -38,6 +42,10 @@ export class CorrectionRequestsStore {
   private notificationRole: UserRole | null = null;
   private notificationUserId: string | null = null;
   private unsubscribeFromChanges: (() => void) | null = null;
+
+  constructor() {
+    inject(DestroyRef).onDestroy(() => this.changesSubject.complete());
+  }
 
   async initializeNotifications(userId: string, role: UserRole): Promise<void> {
     this.disconnectNotifications();
@@ -236,7 +244,7 @@ export class CorrectionRequestsStore {
       return;
     }
 
-    this.lastChange.set(change);
+    this.changesSubject.next(change);
 
     if (this.notificationRole === 'collector') {
       if (change.requestedBy !== this.notificationUserId || change.eventType !== 'UPDATE') return;

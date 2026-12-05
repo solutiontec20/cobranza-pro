@@ -1,6 +1,8 @@
-import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
+import { Component, computed, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
+import { filter } from 'rxjs';
 import { ButtonModule } from 'primeng/button';
 import { IconFieldModule } from 'primeng/iconfield';
 import { InputIconModule } from 'primeng/inputicon';
@@ -95,13 +97,17 @@ export default class CollectorDashboard {
       void this.correctionRequestsStore.loadMine();
     }
 
-    effect(() => {
-      const change = this.correctionRequestsStore.lastChange();
-      if (change?.eventType !== 'UPDATE' || change.status !== 'resolved') return;
-      if (change.requestType !== 'void_payment') return;
-
-      untracked(() => void this.store.load());
-    });
+    this.correctionRequestsStore.changes$
+      .pipe(
+        filter(
+          (change) =>
+            change.eventType === 'UPDATE' &&
+            change.status === 'resolved' &&
+            change.requestType === 'void_payment',
+        ),
+        takeUntilDestroyed(),
+      )
+      .subscribe(() => void this.store.load());
   }
 
   updateQuery(event: Event) {

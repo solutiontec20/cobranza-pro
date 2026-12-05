@@ -330,6 +330,7 @@ Requisitos principales:
 
 Instalar dependencias:
 
+
 ```bash
 pnpm install
 ```

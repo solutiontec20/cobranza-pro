@@ -1,4 +1,13 @@
-import { Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import {
+  Component,
+  OnChanges,
+  SimpleChanges,
+  computed,
+  inject,
+  input,
+  linkedSignal,
+  signal,
+} from '@angular/core';
 import {
   form,
   FormField,
@@ -141,7 +150,7 @@ const emptyRenewModel = (principal = 100): RenewFormModel => ({
   ],
   templateUrl: `./loan-detail.html`,
 })
-export default class LoanDetailPage {
+export default class LoanDetailPage implements OnChanges {
   protected readonly store = inject(LoansStore);
   protected readonly access = inject(AccessControlService);
   private readonly router = inject(Router);
@@ -193,12 +202,22 @@ export default class LoanDetailPage {
     label: string;
     value: PaymentMethodFilter;
   }> = [{ label: 'Todos los medios', value: 'all' }, ...this.paymentMethodOptions];
-  protected readonly installmentStatusFilter = signal<InstallmentStatusFilter>('all');
-  protected readonly installmentFirst = signal(0);
+  // Per-loan view state: it goes back to its default whenever the routed loan changes.
+  protected readonly installmentStatusFilter = linkedSignal<string, InstallmentStatusFilter>({
+    source: this.loanId,
+    computation: () => 'all',
+  });
+  protected readonly installmentFirst = linkedSignal({ source: this.loanId, computation: () => 0 });
   protected readonly installmentRows = signal(10);
-  protected readonly paymentStatusFilter = signal<PaymentStatusFilter>('all');
-  protected readonly paymentMethodFilter = signal<PaymentMethodFilter>('all');
-  protected readonly paymentFirst = signal(0);
+  protected readonly paymentStatusFilter = linkedSignal<string, PaymentStatusFilter>({
+    source: this.loanId,
+    computation: () => 'all',
+  });
+  protected readonly paymentMethodFilter = linkedSignal<string, PaymentMethodFilter>({
+    source: this.loanId,
+    computation: () => 'all',
+  });
+  protected readonly paymentFirst = linkedSignal({ source: this.loanId, computation: () => 0 });
   protected readonly paymentRows = signal(10);
   protected readonly filteredInstallments = computed(() =>
     filterInstallments(this.detail()?.installments ?? [], this.installmentStatusFilter()),
@@ -222,7 +241,10 @@ export default class LoanDetailPage {
   protected readonly visiblePayments = computed(() =>
     pageItems(this.filteredPayments(), this.paymentPageFirst(), this.paymentRows()),
   );
-  protected readonly selectedPaymentIds = signal<ReadonlySet<string>>(new Set());
+  protected readonly selectedPaymentIds = linkedSignal<string, ReadonlySet<string>>({
+    source: this.loanId,
+    computation: () => new Set(),
+  });
   protected readonly postedPayments = computed(() =>
     (this.detail()?.payments ?? []).filter((payment) => payment.status === 'posted'),
   );
@@ -244,8 +266,14 @@ export default class LoanDetailPage {
     required(path.paymentMethod, { message: 'Selecciona el medio de pago.' });
     maxLength(path.notes, 500, { message: 'La observación no puede superar 500 caracteres.' });
   });
-  protected readonly voidPaymentTarget = signal<LoanPaymentRecord | null>(null);
-  protected readonly bulkVoidDialogVisible = signal(false);
+  protected readonly voidPaymentTarget = linkedSignal<string, LoanPaymentRecord | null>({
+    source: this.loanId,
+    computation: () => null,
+  });
+  protected readonly bulkVoidDialogVisible = linkedSignal({
+    source: this.loanId,
+    computation: () => false,
+  });
   protected readonly voidPaymentDialogVisible = computed(
     () => this.bulkVoidDialogVisible() || this.voidPaymentTarget() !== null,
   );
@@ -434,17 +462,8 @@ export default class LoanDetailPage {
       : result.remainingBalance;
   });
 
-  constructor() {
-    effect(() => {
-      const loanId = this.loanId();
-      untracked(() => {
-        this.resetDetailFilters();
-        this.selectedPaymentIds.set(new Set());
-        this.bulkVoidDialogVisible.set(false);
-        this.voidPaymentTarget.set(null);
-        void this.store.loadDetail(loanId);
-      });
-    });
+  ngOnChanges(changes: SimpleChanges): void {
+    if (changes['loanId']) void this.store.loadDetail(this.loanId());
   }
 
   protected changeInstallmentStatus(status: InstallmentStatusFilter): void {
@@ -470,14 +489,6 @@ export default class LoanDetailPage {
   protected changePaymentPage(event: { first?: number; rows?: number }): void {
     this.paymentFirst.set(event.first ?? 0);
     this.paymentRows.set(event.rows ?? this.paymentRows());
-  }
-
-  private resetDetailFilters(): void {
-    this.installmentStatusFilter.set('all');
-    this.installmentFirst.set(0);
-    this.paymentStatusFilter.set('all');
-    this.paymentMethodFilter.set('all');
-    this.paymentFirst.set(0);
   }
 
   protected startEditing(): void {

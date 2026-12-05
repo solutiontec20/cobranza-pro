@@ -8,7 +8,7 @@ import {
 } from '../models/access-control.model';
 
 export interface AccessControlRepository {
-  getCurrentContext(): Promise<AccessContext>;
+  getCurrentContext(abortSignal?: AbortSignal): Promise<AccessContext>;
   listRoles(): Promise<AccessRole[]>;
   getRole(roleId: string): Promise<AccessRole>;
   createRole(input: {

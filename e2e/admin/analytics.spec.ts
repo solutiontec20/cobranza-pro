@@ -140,7 +140,7 @@ async function stubAnalytics(page: Page, scenario: Scenario): Promise<Recorded> 
     recorded.any.push('categories');
     await route.fulfill(fulfil(scenario.categories));
   });
-  await page.route('**/rest/v1/profiles?*', async (route) => {
+  await page.route('**/rest/v1/profiles?*role=eq.collector*', async (route) => {
     await route.fulfill(
       fulfil([
         { id: 'collector-1', full_name: 'Ana Torres' },

@@ -19,6 +19,7 @@ describe('role CanMatch guards', () => {
     isSupervisor: signal(false),
     isCollector: signal(false),
     collectorAccessClosed: signal(false),
+    initialize: vi.fn().mockResolvedValue(undefined),
     ensureCurrentAccess: vi.fn().mockResolvedValue(true),
   };
 
@@ -29,6 +30,7 @@ describe('role CanMatch guards', () => {
     auth.isSupervisor.set(false);
     auth.isCollector.set(false);
     auth.collectorAccessClosed.set(false);
+    auth.initialize.mockReset().mockResolvedValue(undefined);
     auth.ensureCurrentAccess.mockReset().mockResolvedValue(true);
 
     TestBed.configureTestingModule({
@@ -36,48 +38,66 @@ describe('role CanMatch guards', () => {
     });
   });
 
-  it('redirects unauthenticated users to login', () => {
-    expectGuardRedirect(collectorCanMatch, '/login');
-    expectGuardRedirect(adminCanMatch, '/login');
+  it('redirects unauthenticated users to login after initialization', async () => {
+    await expectGuardRedirect(collectorCanMatch, '/login');
+    await expectGuardRedirect(adminCanMatch, '/login');
+    expect(auth.initialize).toHaveBeenCalledTimes(2);
   });
 
-  it('redirects users who must change their PIN before matching a role area', () => {
-    auth.isAuthenticated.set(true);
-    auth.mustChangePin.set(true);
-
-    expectGuardRedirect(collectorCanMatch, '/cambiar-pin');
-    expectGuardRedirect(adminCanMatch, '/cambiar-pin');
-  });
-
-  it('allows collectors to match only the collector area', () => {
+  it('waits for server verification before deciding the authenticated role', async () => {
+    let finishInitialization!: () => void;
+    auth.initialize.mockImplementation(
+      () => new Promise<void>((resolve) => (finishInitialization = resolve)),
+    );
+    const result = runGuard(collectorCanMatch);
     auth.isAuthenticated.set(true);
     auth.isCollector.set(true);
 
-    expect(runGuard(collectorCanMatch)).toBe(true);
-    expectGuardRedirect(adminCanMatch, '/cobrador');
+    await Promise.resolve();
+    expect(finishInitialization).toBeTypeOf('function');
+
+    finishInitialization();
+
+    await expect(result).resolves.toBe(true);
   });
 
-  it('allows administrators to match only the admin area', () => {
+  it('redirects users who must change their PIN before matching a role area', async () => {
+    auth.isAuthenticated.set(true);
+    auth.mustChangePin.set(true);
+
+    await expectGuardRedirect(collectorCanMatch, '/cambiar-pin');
+    await expectGuardRedirect(adminCanMatch, '/cambiar-pin');
+  });
+
+  it('allows collectors to match only the collector area', async () => {
+    auth.isAuthenticated.set(true);
+    auth.isCollector.set(true);
+
+    expect(await runGuard(collectorCanMatch)).toBe(true);
+    await expectGuardRedirect(adminCanMatch, '/cobrador');
+  });
+
+  it('allows administrators to match only the admin area', async () => {
     auth.isAuthenticated.set(true);
     auth.isAdmin.set(true);
 
-    expect(runGuard(adminCanMatch)).toBe(true);
-    expectGuardRedirect(collectorCanMatch, '/admin');
+    expect(await runGuard(adminCanMatch)).toBe(true);
+    await expectGuardRedirect(collectorCanMatch, '/admin');
   });
 
-  it('allows supervisors to match only the admin area', () => {
+  it('allows supervisors to match only the admin area', async () => {
     auth.isAuthenticated.set(true);
     auth.isSupervisor.set(true);
 
-    expect(runGuard(adminCanMatch)).toBe(true);
-    expectGuardRedirect(collectorCanMatch, '/admin');
+    expect(await runGuard(adminCanMatch)).toBe(true);
+    await expectGuardRedirect(collectorCanMatch, '/admin');
   });
 
-  it('redirects an authenticated profile with no recognized role to login', () => {
+  it('redirects an authenticated profile with no recognized role to login', async () => {
     auth.isAuthenticated.set(true);
 
-    expectGuardRedirect(collectorCanMatch, '/login');
-    expectGuardRedirect(adminCanMatch, '/login');
+    await expectGuardRedirect(collectorCanMatch, '/login');
+    await expectGuardRedirect(adminCanMatch, '/login');
   });
 
   it('prevents a collector with a restored session from activating the shell outside access hours', async () => {
@@ -107,20 +127,18 @@ describe('role CanMatch guards', () => {
     expect(result.toString()).toBe('/login?accessClosed=1');
   });
 
-  function runGuard(guard: CanMatchFn): boolean | UrlTree {
+  async function runGuard(guard: CanMatchFn): Promise<boolean | UrlTree> {
     const result = TestBed.runInInjectionContext(() =>
       guard({} as Route, [] as UrlSegment[], {} as Parameters<CanMatchFn>[2]),
     );
 
-    if (typeof result === 'boolean' || result instanceof UrlTree) {
-      return result;
-    }
-
-    throw new Error('The role guard must return synchronously');
+    const resolved = await Promise.resolve(result as boolean | UrlTree | Promise<boolean | UrlTree>);
+    if (typeof resolved === 'boolean' || resolved instanceof UrlTree) return resolved;
+    throw new Error('The role guard returned an unsupported result');
   }
 
-  function expectGuardRedirect(guard: CanMatchFn, expectedUrl: string): void {
-    const result = runGuard(guard);
+  async function expectGuardRedirect(guard: CanMatchFn, expectedUrl: string): Promise<void> {
+    const result = await runGuard(guard);
     expect(result).toBeInstanceOf(UrlTree);
     expect(result.toString()).toBe(expectedUrl);
   }

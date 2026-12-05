@@ -1,4 +1,5 @@
-import { Component, computed, effect, inject, OnInit, signal, untracked } from '@angular/core';
+import { Component, computed, inject, OnInit, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import {
   form,
   FormField,
@@ -673,11 +674,7 @@ export default class CorrectionRequests implements OnInit {
   );
 
   constructor() {
-    effect(() => {
-      const change = this.store.lastChange();
-      if (!change) return;
-      untracked(() => this.reload());
-    });
+    this.store.changes$.pipe(takeUntilDestroyed()).subscribe(() => this.reload());
   }
 
   ngOnInit(): void {

@@ -1,9 +1,20 @@
 import { DOCUMENT } from '@angular/common';
-import { DestroyRef, Service, computed, effect, inject, signal } from '@angular/core';
+import { DestroyRef, Service, computed, inject, resource } from '@angular/core';
+import { toObservable } from '@angular/core/rxjs-interop';
+import { filter, firstValueFrom } from 'rxjs';
 import { AppError } from '../errors/app-error';
-import { AccessContext, AccessPermission } from '../models/access-control.model';
+import { AccessPermission } from '../models/access-control.model';
 import { ACCESS_CONTROL_REPOSITORY } from '../repositories/access-control.repository';
 import { AuthService } from '../../modules/auth/auth.service';
+
+interface Administrator {
+  readonly id: string;
+  readonly role: string;
+}
+
+function sameAdministrator(a: Administrator | undefined, b: Administrator | undefined): boolean {
+  return a?.id === b?.id && a?.role === b?.role;
+}
 
 @Service({ autoProvided: false })
 export class AccessControlService {
@@ -11,33 +22,58 @@ export class AccessControlService {
   private readonly auth = inject(AuthService);
   private readonly document = inject(DOCUMENT);
   private readonly destroyRef = inject(DestroyRef);
-  private readonly _permissions = signal<AccessPermission[]>([]);
-  private readonly _accessRole = signal<string | null>(null);
-  private readonly _loading = signal(false);
-  private readonly _error = signal<string | null>(null);
-  private readonly _ready = signal(false);
-  private loadedForUserId: string | null = null;
-  private loadRequest: Promise<boolean> | null = null;
-  private loadRequestUserId: string | null = null;
-  private generation = 0;
+  private loadsStarted = 0;
 
-  readonly permissions = this._permissions.asReadonly();
-  readonly accessRole = this._accessRole.asReadonly();
-  readonly loading = this._loading.asReadonly();
-  readonly error = this._error.asReadonly();
-  readonly ready = this._ready.asReadonly();
+  /**
+   * The operational back-office user whose permissions apply right now. AuthService drops the user
+   * on every Supabase auth event (supabase-js re-emits SIGNED_IN whenever the tab becomes visible)
+   * and restores it once the profile is verified again; that round trip reloads the context.
+   */
+  private readonly administrator = computed<Administrator | undefined>(
+    () => {
+      const user = this.auth.currentUser();
+      if (!user || user.mustChangePin) return undefined;
+      if (!this.auth.isAdmin() && !this.auth.isSupervisor()) return undefined;
+      return { id: user.id, role: user.role };
+    },
+    { equal: sameAdministrator },
+  );
+
+  private readonly context = resource({
+    params: () => this.administrator(),
+    loader: async ({ params, abortSignal }) => {
+      this.loadsStarted += 1;
+      const context = await this.repository.getCurrentContext(abortSignal);
+      if (!context.operational || context.baseRole !== params.role) {
+        throw new AppError('AUTH_UNAUTHORIZED', 'No se pudo confirmar tu acceso administrativo.');
+      }
+      return context;
+    },
+  });
+  private readonly contextStatus = toObservable(this.context.status);
+
+  readonly ready = computed(() => this.context.hasValue());
+  readonly permissions = computed<AccessPermission[]>(() =>
+    this.context.hasValue() ? this.context.value().permissions : [],
+  );
+  readonly accessRole = computed(() =>
+    this.context.hasValue() ? this.context.value().accessRole : null,
+  );
+  readonly loading = computed(() => this.context.isLoading());
+  readonly error = computed<string | null>(() => {
+    const error = this.context.error();
+    if (!error) return null;
+    return (
+      AppError.from(error, 'SUPABASE_RPC').message ||
+      'No se pudo verificar el acceso administrativo.'
+    );
+  });
 
   private readonly refreshWhenVisible = (): void => {
-    if (this.document.visibilityState === 'visible' && this.isAdministrativeUser()) {
-      void this.reload();
-    }
+    if (this.document.visibilityState === 'visible') void this.reload();
   };
 
   constructor() {
-    effect(() => {
-      if (!this.isAdministrativeUser()) this.clear();
-    });
-
     this.document.addEventListener('visibilitychange', this.refreshWhenVisible);
     this.destroyRef.onDestroy(() => {
       this.document.removeEventListener('visibilitychange', this.refreshWhenVisible);
@@ -45,118 +81,43 @@ export class AccessControlService {
   }
 
   can(permission: AccessPermission): boolean {
-    return this._ready() && this._permissions().includes(permission);
+    return this.permissions().includes(permission);
   }
 
   canAny(permissions: readonly AccessPermission[]): boolean {
-    return (
-      this._ready() && permissions.some((permission) => this._permissions().includes(permission))
-    );
+    const granted = this.permissions();
+    return permissions.some((permission) => granted.includes(permission));
   }
 
+  /** Resolves once the context of the current administrator is verified (retrying a failure). */
   ensureLoaded(): Promise<boolean> {
-    const user = this.auth.currentUser();
-    if (!user || !this.isAdministrativeUser()) {
-      this.clear();
-      return Promise.resolve(false);
-    }
+    const administrator = this.administrator();
+    if (!administrator) return Promise.resolve(false);
+    if (this.context.hasValue()) return Promise.resolve(true);
 
-    if (this._ready() && this.loadedForUserId === user.id) return Promise.resolve(true);
-    if (this.loadRequest && this.loadRequestUserId === user.id) return this.loadRequest;
-    return this.loadFor(user.id);
+    const retry = this.context.status() === 'error' && this.context.reload();
+    return this.settle(administrator, retry);
   }
 
+  /** Revalidates the context, keeping the verified permissions until the new answer arrives. */
   reload(): Promise<boolean> {
-    const user = this.auth.currentUser();
-    if (!user || !this.isAdministrativeUser()) {
-      this.clear();
-      return Promise.resolve(false);
-    }
-
-    // Only share an in-flight request that belongs to this same user; never another session's.
-    if (this.loadRequest && this.loadRequestUserId === user.id) return this.loadRequest;
-    return this.loadFor(user.id);
+    const administrator = this.administrator();
+    if (!administrator) return Promise.resolve(false);
+    return this.settle(administrator, this.context.reload());
   }
 
-  clear(): void {
-    this.generation += 1;
-    this.loadRequest = null;
-    this.loadRequestUserId = null;
-    this.loadedForUserId = null;
-    this._permissions.set([]);
-    this._accessRole.set(null);
-    this._loading.set(false);
-    this._error.set(null);
-    this._ready.set(false);
-  }
+  private async settle(administrator: Administrator, reloadRequested: boolean): Promise<boolean> {
+    const loadsBefore = this.loadsStarted;
+    const settled = (): boolean =>
+      !sameAdministrator(this.administrator(), administrator) ||
+      ((!reloadRequested || this.loadsStarted > loadsBefore) && !this.context.isLoading());
 
-  private loadFor(userId: string): Promise<boolean> {
-    const generation = ++this.generation;
-    this.loadedForUserId = null;
-    this._permissions.set([]);
-    this._accessRole.set(null);
-    this._loading.set(true);
-    this._error.set(null);
-    this._ready.set(false);
-
-    let request: Promise<boolean>;
-    request = this.repository
-      .getCurrentContext()
-      .then((context) => this.acceptContext(context, userId, generation))
-      .catch((error: unknown) => {
-        if (generation === this.generation) {
-          this._permissions.set([]);
-          this._accessRole.set(null);
-          this._error.set(
-            AppError.from(error, 'SUPABASE_RPC').message ||
-              'No se pudo verificar el acceso administrativo.',
-          );
-          this._ready.set(false);
-          this.loadedForUserId = null;
-        }
-        return false;
-      })
-      .finally(() => {
-        if (generation === this.generation) this._loading.set(false);
-        if (this.loadRequest === request) {
-          this.loadRequest = null;
-          this.loadRequestUserId = null;
-        }
-      });
-
-    this.loadRequest = request;
-    this.loadRequestUserId = userId;
-    return request;
-  }
-
-  private acceptContext(context: AccessContext, userId: string, generation: number): boolean {
-    const currentUser = this.auth.currentUser();
-    if (
-      generation !== this.generation ||
-      currentUser?.id !== userId ||
-      !this.isAdministrativeUser() ||
-      !context.operational ||
-      context.baseRole !== currentUser.role
-    ) {
-      if (generation === this.generation) {
-        this._permissions.set([]);
-        this._accessRole.set(null);
-        this._error.set('No se pudo confirmar tu acceso administrativo.');
-        this._ready.set(false);
-        this.loadedForUserId = null;
-      }
+    try {
+      await firstValueFrom(this.contextStatus.pipe(filter(settled)));
+    } catch {
       return false;
     }
 
-    this._permissions.set(context.permissions);
-    this._accessRole.set(context.accessRole);
-    this._error.set(null);
-    this._ready.set(true);
-    this.loadedForUserId = userId;
-    return true;
-  }
-
-  private isAdministrativeUser(): boolean {
-    return this.auth.isAdmin() || this.auth.isSupervisor();
+    return this.context.hasValue() && sameAdministrator(this.administrator(), administrator);
   }
 }
