@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
 import { LoanDetail, LoanInstallment, LoanPaymentRecord } from '../models/loan.model';
-import { buildLoanStatementText, loanStatementFileName } from './loan-statement';
+import {
+  buildLoanStatement,
+  buildLoanStatementText,
+  buildLoanStatementWhatsAppMessage,
+  loanStatementFileName,
+} from './loan-statement';
 
 // 2026-11-26 17:40 in Lima (UTC-5).
 const ISSUED_AT = new Date('2026-11-26T22:40:00Z');
@@ -200,5 +205,127 @@ describe('loanStatementFileName', () => {
     expect(loanStatementFileName(detail(), new Date('2026-11-27T03:00:00Z'))).toContain(
       '2026-11-26',
     );
+  });
+
+  it('uses the requested extension for PDF and image files', () => {
+    expect(loanStatementFileName(detail(), ISSUED_AT, 'pdf')).toBe(
+      'estado-de-cuenta_45678912_2026-11-26.pdf',
+    );
+    expect(loanStatementFileName(detail(), ISSUED_AT, 'png')).toBe(
+      'estado-de-cuenta_45678912_2026-11-26.png',
+    );
+  });
+});
+
+describe('buildLoanStatement', () => {
+  it('sorts the schedule, keeps only posted payments in date order and numbers them', () => {
+    const statement = buildLoanStatement(detail(), ISSUED_AT);
+
+    expect(statement.installments.map((row) => row.number)).toEqual([1, 2, 3]);
+    expect(statement.payments).toEqual([
+      { number: 1, paidAt: '2026-11-21T15:30:00Z', amount: 40, methodLabel: 'Efectivo' },
+      { number: 2, paidAt: '2026-11-22T16:00:00Z', amount: 10, methodLabel: 'Yape' },
+    ]);
+  });
+
+  it('exposes only the client name and DNI', () => {
+    expect(buildLoanStatement(detail(), ISSUED_AT).client).toEqual({
+      fullName: 'María Quispe Huamán',
+      dni: '45678912',
+    });
+  });
+
+  it('summarizes paid amount, balance, paid installments and the next installment due', () => {
+    const { summary } = buildLoanStatement(detail(), ISSUED_AT);
+
+    expect(summary).toMatchObject({
+      paidAmount: 50,
+      remainingBalance: 70,
+      paidInstallments: 1,
+      totalInstallments: 3,
+      overdueAmount: 0,
+      overdueInstallments: 0,
+    });
+    expect(summary.nextInstallment).toMatchObject({
+      number: 2,
+      dueDate: '2026-11-21',
+      outstandingAmount: 30,
+    });
+  });
+
+  it('adds up the overdue installments, including partially paid ones past due', () => {
+    const { summary, installments } = buildLoanStatement(
+      detail({
+        installments: [
+          installment({ status: 'overdue', overdueDays: 3, outstandingAmount: 40 }),
+          installment({
+            installmentNumber: 2,
+            status: 'partial',
+            overdueDays: 2,
+            paidAmount: 15,
+            outstandingAmount: 25,
+          }),
+          installment({ installmentNumber: 3, status: 'pending', outstandingAmount: 40 }),
+        ],
+      }),
+      ISSUED_AT,
+    );
+
+    expect(summary.overdueAmount).toBe(65);
+    expect(summary.overdueInstallments).toBe(2);
+    expect(summary.nextInstallment?.number).toBe(3);
+    expect(installments.map((row) => row.overdue)).toEqual([true, true, false]);
+  });
+});
+
+describe('buildLoanStatementWhatsAppMessage', () => {
+  it('writes a short summary with the balance, paid installments and next installment', () => {
+    const message = buildLoanStatementWhatsAppMessage(buildLoanStatement(detail(), ISSUED_AT));
+
+    expect(message).toBe(
+      [
+        'Hola María Quispe Huamán, este es el resumen de su préstamo al 26/11/2026:',
+        '• Saldo pendiente: S/ 70.00',
+        '• Cuotas pagadas: 1 de 3',
+        '• Próxima cuota: 21/11/2026 por S/ 30.00',
+        'Le enviamos el detalle de su cronograma y pagos.',
+      ].join('\n'),
+    );
+  });
+
+  it('mentions the overdue amount and never the private data', () => {
+    const message = buildLoanStatementWhatsAppMessage(
+      buildLoanStatement(
+        detail({
+          installments: [
+            installment({ status: 'overdue', overdueDays: 4, outstandingAmount: 40 }),
+            installment({ installmentNumber: 2, status: 'overdue', overdueDays: 3 }),
+          ],
+        }),
+        ISSUED_AT,
+      ),
+    );
+
+    expect(message).toContain('• Monto vencido: S/ 90.00 (2 cuotas)');
+    expect(message).not.toContain('Próxima cuota');
+    for (const secret of ['999888777', 'Av. Secreta', 'nota interna', 'Rosa', '999.00']) {
+      expect(message).not.toContain(secret);
+    }
+  });
+
+  it('says the loan is fully paid when nothing is pending', () => {
+    const message = buildLoanStatementWhatsAppMessage(
+      buildLoanStatement(
+        detail({
+          installments: [installment({ status: 'paid', paidAmount: 50, outstandingAmount: 0 })],
+          payments: [payment({ amount: 120 })],
+        }),
+        ISSUED_AT,
+      ),
+    );
+
+    expect(message).toContain('• Su préstamo está pagado en su totalidad.');
+    expect(message).not.toContain('Saldo pendiente');
+    expect(message).not.toContain('Próxima cuota');
   });
 });

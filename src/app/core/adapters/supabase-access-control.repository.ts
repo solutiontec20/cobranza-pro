@@ -18,8 +18,13 @@ import { SUPABASE } from '../supabase/supabase-client';
 export class SupabaseAccessControlRepository implements AccessControlRepository {
   private readonly supabase = inject(SUPABASE) as SupabaseClient<Database>;
 
-  async getCurrentContext(): Promise<AccessContext> {
-    const { data, error } = await this.supabase.rpc('current_access_context');
+  async getCurrentContext(abortSignal?: AbortSignal): Promise<AccessContext> {
+    let request = this.supabase.rpc('current_access_context');
+    if (abortSignal) {
+      request = request.abortSignal(abortSignal);
+    }
+
+    const { data, error } = await request;
 
     if (error) {
       if (error.code === '42501') {

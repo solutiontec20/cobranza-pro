@@ -1,5 +1,8 @@
 import { TestBed } from '@angular/core/testing';
-import { CorrectionRequest } from '../../core/models/correction-request.model';
+import {
+  CorrectionRequest,
+  CorrectionRequestChange,
+} from '../../core/models/correction-request.model';
 import {
   CORRECTION_REQUEST_REPOSITORY,
   CorrectionRequestRepository,
@@ -152,6 +155,8 @@ describe('CorrectionRequestsStore', () => {
     await store.initializeNotifications('collector-1', 'collector');
     repository.listMine.mockResolvedValue([{ ...request, status: 'resolved' }]);
     repository.countMineUnread.mockResolvedValue(1);
+    const changes: CorrectionRequestChange[] = [];
+    store.changes$.subscribe((change) => changes.push(change));
 
     emitChange({
       eventType: 'UPDATE',
@@ -167,8 +172,34 @@ describe('CorrectionRequestsStore', () => {
     });
 
     await vi.waitFor(() => expect(store.unreadCount()).toBe(1));
-    expect(store.lastChange()?.status).toBe('resolved');
+    expect(changes.map((change) => change.status)).toEqual(['resolved']);
     expect(store.myRequests()[0]?.status).toBe('resolved');
+  });
+
+  it('emits every realtime change in order without replaying them to late subscribers', async () => {
+    await store.initializeNotifications('admin-1', 'admin');
+    const received: string[] = [];
+    store.changes$.subscribe((change) => received.push(change.requestId));
+    const newRequest: CorrectionRequestChange = {
+      eventType: 'INSERT',
+      requestId: 'request-1',
+      requestType: 'void_payment',
+      status: 'pending',
+      loanId: 'loan-1',
+      paymentId: 'payment-1',
+      requestedBy: 'collector-1',
+      handledBy: null,
+      handledAt: null,
+      resolutionNote: null,
+    };
+
+    emitChange(newRequest);
+    emitChange({ ...newRequest, requestId: 'request-2' });
+    const lateReceived: CorrectionRequestChange[] = [];
+    store.changes$.subscribe((change) => lateReceived.push(change));
+
+    expect(received).toEqual(['request-1', 'request-2']);
+    expect(lateReceived).toEqual([]);
   });
 
   it('reconciles persisted notifications after a realtime reconnect and cleans up the channel', async () => {

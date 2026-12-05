@@ -1,11 +1,28 @@
 import { Service } from '@angular/core';
-import { buildLoanStatementText, loanStatementFileName } from '../calculations/loan-statement';
+import {
+  buildLoanStatement,
+  buildLoanStatementText,
+  buildLoanStatementWhatsAppMessage,
+  loanStatementFileName,
+} from '../calculations/loan-statement';
+import { formatWhatsAppNumber, toWhatsAppNumber, whatsAppChatUrl } from '../calculations/whatsapp';
 import { LoanDetail } from '../models/loan.model';
 
 export type LoanStatementShareResult = 'done' | 'cancelled';
+export type LoanStatementFileKind = 'pdf' | 'png';
+
+export interface LoanStatementWhatsAppLink {
+  url: string;
+  displayNumber: string;
+}
 
 const MIME_TEXT = 'text/plain';
 const SHARE_TITLE = 'Estado de cuenta del préstamo';
+
+export const LOAN_STATEMENT_MIME: Record<LoanStatementFileKind, string> = {
+  pdf: 'application/pdf',
+  png: 'image/png',
+};
 
 @Service()
 export class LoanStatementShareService {
@@ -13,8 +30,8 @@ export class LoanStatementShareService {
     return typeof navigator !== 'undefined' && typeof navigator.share === 'function';
   }
 
-  /** Only some mobile browsers can attach a file to the native share sheet. */
-  canShareFile(): boolean {
+  /** Only some mobile browsers can attach a file of a given type to the native share sheet. */
+  canShareFile(type: string = MIME_TEXT): boolean {
     if (
       !this.canShareText() ||
       typeof navigator.canShare !== 'function' ||
@@ -22,8 +39,9 @@ export class LoanStatementShareService {
     ) {
       return false;
     }
+    const extension = type === MIME_TEXT ? 'txt' : (type.split('/')[1] ?? 'bin');
     return navigator.canShare({
-      files: [new File([''], 'estado-de-cuenta.txt', { type: MIME_TEXT })],
+      files: [new File([''], `estado-de-cuenta.${extension}`, { type })],
     });
   }
 
@@ -52,10 +70,55 @@ export class LoanStatementShareService {
     const blob = new Blob([buildLoanStatementText(detail, issuedAt)], {
       type: `${MIME_TEXT};charset=utf-8`,
     });
+    this.saveBlob(blob, loanStatementFileName(detail, issuedAt));
+  }
+
+  /** Downloads the PDF and drawing code in the background so a later share starts instantly. */
+  async preloadRenderers(): Promise<void> {
+    const [pdf] = await Promise.all([
+      import('./loan-statement-pdf'),
+      import('./loan-statement-image'),
+    ]);
+    await pdf.loadPdfLibraries();
+  }
+
+  /** Generates the PDF or PNG in the browser; jsPDF and the drawing code load only on first use. */
+  async createFile(
+    kind: LoanStatementFileKind,
+    detail: LoanDetail,
+    issuedAt = new Date(),
+  ): Promise<File> {
+    const statement = buildLoanStatement(detail, issuedAt);
+    const blob =
+      kind === 'pdf'
+        ? await (await import('./loan-statement-pdf')).renderLoanStatementPdf(statement)
+        : await (await import('./loan-statement-image')).renderLoanStatementImage(statement);
+    return new File([blob], loanStatementFileName(detail, issuedAt, kind), {
+      type: LOAN_STATEMENT_MIME[kind],
+    });
+  }
+
+  shareGeneratedFile(file: File): Promise<LoanStatementShareResult> {
+    return this.share({ title: SHARE_TITLE, files: [file] });
+  }
+
+  downloadFile(file: File): void {
+    this.saveBlob(file, file.name);
+  }
+
+  /** Click-to-chat link with a short summary, or `null` when the client has no valid mobile. */
+  whatsAppLink(detail: LoanDetail, issuedAt = new Date()): LoanStatementWhatsAppLink | null {
+    const number = toWhatsAppNumber(detail.client.phone);
+    if (!number) return null;
+    const message = buildLoanStatementWhatsAppMessage(buildLoanStatement(detail, issuedAt));
+    return { url: whatsAppChatUrl(number, message), displayNumber: formatWhatsAppNumber(number) };
+  }
+
+  private saveBlob(blob: Blob, fileName: string): void {
     const url = URL.createObjectURL(blob);
     const anchor = document.createElement('a');
     anchor.href = url;
-    anchor.download = loanStatementFileName(detail, issuedAt);
+    anchor.download = fileName;
     document.body.append(anchor);
     anchor.click();
     anchor.remove();

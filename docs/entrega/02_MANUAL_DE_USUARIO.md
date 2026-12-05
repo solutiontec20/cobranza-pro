@@ -26,6 +26,7 @@
 | 0.2 | 26/11/2026 | Se incorporan Analíticas, Roles y permisos, horario configurable de cobradores, anulación de varios pagos y edición de préstamos tras anular sus pagos | Equipo TI |
 | 0.3 | 26/11/2026 | Se incorpora el estado de cuenta del préstamo en TXT para descargar o compartir por WhatsApp, correo o mensaje | Equipo TI |
 | 0.4 | 03/12/2026 | Se incorporan en Analíticas las tarjetas **Por cobrar** y **Pendiente del período** y la columna Por cobrar del detalle | Equipo TI |
+| 0.5 | 04/12/2026 | El estado de cuenta del préstamo se envía como PDF o imagen, y se abre el chat de WhatsApp del cliente cuando tiene un celular válido | Equipo TI |
 
 ### 1.2 Objetivo
 
@@ -43,7 +44,7 @@ Se documentan las funciones operativas disponibles en la aplicación actual:
 - solicitudes de corrección y notificaciones;
 - control diario con exportación CSV, Excel y PDF;
 - analíticas por período y por cobrador;
-- estado de cuenta del préstamo en TXT, para descargar o compartir con el cliente;
+- estado de cuenta del préstamo en PDF, imagen o texto, para descargar, compartir o enviar por WhatsApp al cliente;
 - roles y permisos de acceso, y horario de ingreso de los cobradores;
 - solicitudes de viático y gastos, envío y validación del cierre de caja;
 - cierre de sesión y prácticas de seguridad.
@@ -184,24 +185,27 @@ El PIN no debe ser una secuencia fácil, una repetición de un mismo dígito ni 
 
 1. En el detalle, ubique el bloque **Estado de cuenta**.
 2. Elija una opción:
-   - **Compartir** (celulares y tabletas): abre el menú del dispositivo para enviar el texto por WhatsApp, correo, mensaje de texto u otra aplicación.
-   - **Enviar archivo .txt** (solo en dispositivos compatibles): comparte el estado de cuenta como archivo adjunto.
-   - **Descargar .txt**: guarda el archivo `estado-de-cuenta_<DNI>_<fecha>.txt` en el dispositivo.
-   - **Copiar texto**: copia el contenido para pegarlo en cualquier conversación.
-3. Si usó **Compartir**, seleccione la aplicación y el contacto, revise el mensaje y envíelo. Si cierra el menú sin enviar, no ocurre ningún cambio.
+   - **WhatsApp 9XX XXX XXX** (solo si el cliente tiene un celular peruano válido registrado): abre el chat de ese número con un mensaje corto que indica el saldo pendiente, las cuotas pagadas, el monto vencido y la próxima cuota. Revise que el número mostrado sea el del cliente antes de enviar.
+   - **Compartir PDF** o **Compartir imagen** (celulares y tabletas compatibles): genera el archivo y abre el menú del dispositivo para enviarlo por WhatsApp, correo u otra aplicación.
+   - **Descargar PDF** o **Descargar imagen** (cuando el dispositivo no permite compartir archivos, por ejemplo en computadoras): guarda `estado-de-cuenta_<DNI>_<fecha>.pdf` o `.png` en la carpeta de descargas.
+   - **Más opciones**: despliega las descargas (cuando los botones principales comparten) y las opciones de texto: **Compartir texto**, **Enviar archivo .txt**, **Descargar .txt** y **Copiar texto**.
+3. Para enviar el PDF o la imagen por WhatsApp desde una computadora: use **WhatsApp** para abrir el chat, descargue el archivo y adjúntelo en la conversación. WhatsApp no permite adjuntar archivos automáticamente desde un enlace.
+4. Si cierra el menú de compartir sin enviar, no ocurre ningún cambio.
 
-**Qué contiene el estado de cuenta:** nombre completo y DNI del cliente; datos del préstamo (monto, interés, total, cuota, frecuencia y fechas); total pagado, saldo pendiente y cuotas pagadas; el cronograma de cuotas con su estado (pagada, pago parcial, pendiente o vencida) y el historial de pagos con fecha, monto y medio de pago.
+**Qué contiene el estado de cuenta:** nombre completo y DNI del cliente; datos del préstamo (monto, interés, total, cuota, frecuencia y fechas); total pagado, saldo pendiente, cuotas pagadas y monto vencido; el cronograma de cuotas con su estado (pagada, pago parcial, pendiente o vencida) y el historial de pagos con fecha, monto y medio de pago. El PDF siempre incluye el cronograma completo y continúa en las páginas siguientes cuando es largo. La imagen incluye el cronograma completo hasta 40 cuotas; con más cuotas muestra las vencidas y las próximas 10, y remite al PDF.
 
 **Qué no contiene:** teléfono, dirección, notas internas, nombre del cobrador ni pagos anulados. Los pagos anulados siguen registrados en el sistema, pero no se muestran al cliente.
 
-**Resultado esperado:** el cliente recibe un texto claro, con la fecha y hora de emisión en horario de Lima. No se modifica ningún dato del préstamo.
+**Resultado esperado:** el cliente recibe un documento claro, con la fecha y hora de emisión en horario de Lima. Los archivos se generan en el propio dispositivo y no se guardan en el servidor. No se modifica ningún dato del préstamo.
 
 **Problemas frecuentes:**
 
 | Situación | Acción recomendada |
 |---|---|
-| No aparece el botón **Compartir** | El navegador o equipo no admite el menú de compartir (común en computadoras). Use **Descargar .txt** o **Copiar texto** |
-| El mensaje de WhatsApp o SMS se ve desalineado | Es normal en aplicaciones con letra proporcional; los datos son los mismos. Para una vista ordenada use el archivo **.txt** |
+| No aparece el botón **WhatsApp** | El cliente no tiene un celular registrado o el número no es un celular peruano de 9 dígitos. Corrija el teléfono en la ficha del cliente o envíe el archivo por otro medio |
+| No aparecen **Compartir PDF** ni **Compartir imagen** | El navegador o equipo no admite compartir archivos (común en computadoras). Use **Descargar PDF** o **Descargar imagen** y adjunte el archivo |
+| Aparece el aviso "El PDF está listo" | El navegador pidió un nuevo toque para abrir el menú de compartir. Toque el mismo botón otra vez |
+| La primera vez el PDF tarda un poco más | El dispositivo descarga una sola vez el componente que arma el PDF. Las siguientes veces es inmediato |
 | Aparece un aviso de error al compartir | Reintente o use otra opción. Si no está seguro de que el mensaje salió, revise la aplicación de destino antes de reenviar |
 
 Antes de enviarlo, confirme que el número o contacto de destino pertenece al cliente: el documento incluye su nombre y DNI.
@@ -680,7 +684,7 @@ Indique fecha y hora, rol, módulo, acción realizada, mensaje exacto y una capt
 | Viático | Efectivo autorizado para apoyar la operación del cobrador |
 | Gasto operativo | Salida declarada por el cobrador y sujeta a aprobación |
 | Fecha de corte | Día hasta el cual se calcula un reporte |
-| Estado de cuenta | Resumen en texto del cronograma, pagos, pagado y saldo de un préstamo, para entregar al cliente |
+| Estado de cuenta | Resumen del cronograma, pagos, pagado y saldo de un préstamo, en PDF, imagen o texto, para entregar al cliente |
 | Rol de acceso | Conjunto de permisos asignado a un administrador o supervisor |
 | Utilidad neta | Interés cobrado menos gastos operativos aprobados en el período |
 | Por cobrar | Suma de las cuotas que vencen dentro del período elegido en Analíticas |

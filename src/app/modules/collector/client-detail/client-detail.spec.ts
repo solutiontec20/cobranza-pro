@@ -1,0 +1,147 @@
+import { signal, WritableSignal } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { Router } from '@angular/router';
+import { CorrectionRequestChange } from '../../../core/models/correction-request.model';
+import { LoanDetail } from '../../../core/models/loan.model';
+import {
+  CORRECTION_REQUEST_REPOSITORY,
+  CorrectionRequestRepository,
+} from '../../../core/repositories/correction-request.repository';
+import { CorrectionRequestsStore } from '../../correction-requests/correction-requests.store';
+import { CollectionDashboardStore } from '../collection-dashboard.store';
+import ClientDetail from './client-detail';
+import { CollectorLoanStore } from './collector-loan.store';
+
+const loanIdByCustomer: Record<string, string> = { 'customer-1': 'loan-1', 'customer-2': 'loan-2' };
+
+const resolvedChange = (overrides: Partial<CorrectionRequestChange>): CorrectionRequestChange => ({
+  eventType: 'UPDATE',
+  requestId: 'request-1',
+  requestType: 'void_payment',
+  status: 'resolved',
+  loanId: 'loan-1',
+  paymentId: 'payment-1',
+  requestedBy: 'collector-1',
+  handledBy: 'admin-1',
+  handledAt: '2026-12-04T15:00:00Z',
+  resolutionNote: 'Pago duplicado confirmado.',
+  ...overrides,
+});
+
+describe('ClientDetail', () => {
+  let emitChange: (change: CorrectionRequestChange) => void;
+  let portfolio: {
+    clients: WritableSignal<Array<{ id: string }>>;
+    loading: WritableSignal<boolean>;
+    load: ReturnType<typeof vi.fn<CollectionDashboardStore['load']>>;
+    findLoanId: ReturnType<typeof vi.fn<CollectionDashboardStore['findLoanId']>>;
+  };
+  let loanStore: {
+    detail: WritableSignal<LoanDetail | null>;
+    loadingDetail: WritableSignal<boolean>;
+    loadDetail: ReturnType<typeof vi.fn<CollectorLoanStore['loadDetail']>>;
+  };
+
+  beforeEach(async () => {
+    portfolio = {
+      clients: signal([{ id: 'customer-1' }, { id: 'customer-2' }]),
+      loading: signal(false),
+      load: vi.fn<CollectionDashboardStore['load']>().mockResolvedValue(undefined),
+      findLoanId: vi
+        .fn<CollectionDashboardStore['findLoanId']>()
+        .mockImplementation(async (customerId) => loanIdByCustomer[customerId] ?? null),
+    };
+    loanStore = {
+      detail: signal<LoanDetail | null>(null),
+      loadingDetail: signal(false),
+      loadDetail: vi.fn<CollectorLoanStore['loadDetail']>(),
+    };
+    loanStore.loadDetail.mockImplementation(async (loanId) => {
+      const customerId = Object.keys(loanIdByCustomer).find(
+        (id) => loanIdByCustomer[id] === loanId,
+      );
+      loanStore.detail.set({
+        loan: { id: loanId },
+        client: { id: customerId },
+        installments: [],
+        payments: [],
+      } as unknown as LoanDetail);
+    });
+    const repository: Partial<CorrectionRequestRepository> = {
+      listMine: vi.fn<CorrectionRequestRepository['listMine']>().mockResolvedValue([]),
+      countMineUnread: vi.fn<CorrectionRequestRepository['countMineUnread']>().mockResolvedValue(0),
+      subscribe: vi
+        .fn<CorrectionRequestRepository['subscribe']>()
+        .mockImplementation((_subscription, onChange) => {
+          emitChange = onChange;
+          return () => undefined;
+        }),
+    };
+
+    TestBed.configureTestingModule({
+      providers: [
+        CorrectionRequestsStore,
+        { provide: CORRECTION_REQUEST_REPOSITORY, useValue: repository },
+        { provide: CollectionDashboardStore, useValue: portfolio },
+        { provide: CollectorLoanStore, useValue: loanStore },
+        { provide: Router, useValue: { navigate: vi.fn() } },
+      ],
+    });
+    TestBed.overrideComponent(ClientDetail, { set: { template: '', imports: [] } });
+    await TestBed.inject(CorrectionRequestsStore).initializeNotifications(
+      'collector-1',
+      'collector',
+    );
+  });
+
+  async function openClient(customerId: string) {
+    const fixture = TestBed.createComponent(ClientDetail);
+    fixture.componentRef.setInput('id', customerId);
+    await fixture.whenStable();
+    await vi.waitFor(() =>
+      expect(loanStore.loadDetail).toHaveBeenCalledWith(loanIdByCustomer[customerId]),
+    );
+    return fixture;
+  }
+
+  it('resets the list filters and loads the new client when the id changes', async () => {
+    const fixture = await openClient('customer-1');
+    const page = fixture.componentInstance;
+    page.changeInstallmentStatus('paid');
+    page.changeInstallmentPage({ first: 25, rows: 25 });
+    page.changePaymentStatus('voided');
+    page.changePaymentMethod('yape');
+    page.changePaymentPage({ first: 25, rows: 25 });
+
+    fixture.componentRef.setInput('id', 'customer-2');
+    await fixture.whenStable();
+
+    expect(page.installmentStatusFilter()).toBe('all');
+    expect(page.installmentFirst()).toBe(0);
+    expect(page.paymentStatusFilter()).toBe('all');
+    expect(page.paymentMethodFilter()).toBe('all');
+    expect(page.paymentFirst()).toBe(0);
+    expect(page.installmentRows()).toBe(25);
+    expect(page.paymentRows()).toBe(25);
+    expect(portfolio.findLoanId).toHaveBeenLastCalledWith('customer-2');
+    await vi.waitFor(() => expect(loanStore.loadDetail).toHaveBeenLastCalledWith('loan-2'));
+  });
+
+  it('reloads the loan and portfolio only when a payment void of the open loan is approved', async () => {
+    const fixture = await openClient('customer-1');
+    loanStore.loadDetail.mockClear();
+    portfolio.load.mockClear();
+
+    emitChange(resolvedChange({ loanId: 'loan-2' }));
+    await fixture.whenStable();
+    emitChange(resolvedChange({ requestType: 'void_loan' }));
+    await fixture.whenStable();
+    expect(loanStore.loadDetail).not.toHaveBeenCalled();
+    expect(portfolio.load).not.toHaveBeenCalled();
+
+    emitChange(resolvedChange({}));
+    await fixture.whenStable();
+    expect(loanStore.loadDetail).toHaveBeenCalledExactlyOnceWith('loan-1');
+    expect(portfolio.load).toHaveBeenCalledOnce();
+  });
+});

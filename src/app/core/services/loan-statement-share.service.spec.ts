@@ -109,4 +109,40 @@ describe('LoanStatementShareService', () => {
 
     expect(writeText).toHaveBeenCalledWith(expect.stringContaining('ESTADO DE CUENTA'));
   });
+
+  it('asks the browser whether it can share each file type', () => {
+    const canShare = vi.fn((data: ShareData) => data.files?.[0]?.type === 'application/pdf');
+    stubNavigator({ share: vi.fn(), canShare });
+    const service = new LoanStatementShareService();
+
+    expect(service.canShareFile('application/pdf')).toBe(true);
+    expect(service.canShareFile('image/png')).toBe(false);
+  });
+
+  it('creates a named PDF file for the statement', async () => {
+    const file = await new LoanStatementShareService().createFile('pdf', detail, ISSUED_AT);
+
+    expect(file.name).toBe('estado-de-cuenta_45678912_2026-11-26.pdf');
+    expect(file.type).toBe('application/pdf');
+    expect(file.size).toBeGreaterThan(0);
+  });
+
+  it('shares an already generated file through the native share sheet', async () => {
+    const share = vi.fn().mockResolvedValue(undefined);
+    stubNavigator({ share });
+    const file = new File(['%PDF'], 'estado.pdf', { type: 'application/pdf' });
+
+    await expect(new LoanStatementShareService().shareGeneratedFile(file)).resolves.toBe('done');
+    expect(share.mock.calls[0][0].files).toEqual([file]);
+  });
+
+  it('builds the WhatsApp link only when the client has a valid mobile number', () => {
+    const service = new LoanStatementShareService();
+    const withPhone = { ...detail, client: { ...detail.client, phone: '987 654 321' } };
+
+    const link = service.whatsAppLink(withPhone, ISSUED_AT);
+    expect(link?.displayNumber).toBe('987 654 321');
+    expect(link?.url).toMatch(/^https:\/\/wa\.me\/51987654321\?text=Hola%20Mar%C3%ADa/);
+    expect(service.whatsAppLink(detail, ISSUED_AT)).toBeNull();
+  });
 });

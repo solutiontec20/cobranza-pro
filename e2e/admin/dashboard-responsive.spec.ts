@@ -1,5 +1,5 @@
 import { expect, Page, test } from '@playwright/test';
-import { ACCESS_PERMISSION_CODES } from '../../src/app/core/models/access-control.model';
+import { prepareResponsiveSmoke } from '../support/responsive-smoke';
 
 const viewports = [
   { name: 'Samsung S21', width: 360, height: 800 },
@@ -82,18 +82,13 @@ test.describe('rendimiento de cobradores responsive', () => {
 });
 
 async function prepareDashboard(page: Page): Promise<void> {
-  await page.addInitScript(() => {
-    localStorage.setItem(
-      'cobranzapro_user',
-      JSON.stringify({
-        id: 'admin-test',
-        dni: '12345678',
-        fullName: 'Administrador de prueba',
-        role: 'admin',
-        active: true,
-        mustChangePin: false,
-      }),
-    );
+  await prepareResponsiveSmoke(page, {
+    id: 'admin-test',
+    dni: '12345678',
+    fullName: 'Administrador de prueba',
+    role: 'admin',
+    active: true,
+    mustChangePin: false,
   });
 
   await page.route('**/rest/v1/rpc/admin_dashboard_summary', async (route) => {
@@ -144,20 +139,6 @@ async function prepareDashboard(page: Page): Promise<void> {
           delayed_count: 0,
         },
       ]),
-    });
-  });
-
-  await page.route('**/rest/v1/rpc/current_access_context', async (route) => {
-    await route.fulfill({
-      status: 200,
-      contentType: 'application/json',
-      body: JSON.stringify({
-        baseRole: 'admin',
-        accessRole: 'system_administrator',
-        permissions: ACCESS_PERMISSION_CODES,
-        updatedAt: null,
-        operational: true,
-      }),
     });
   });
 
@@ -229,7 +210,7 @@ async function mockClientPortfolio(page: Page): Promise<void> {
     });
   });
 
-  await page.route('**/rest/v1/profiles?*', async (route) => {
+  await page.route('**/rest/v1/profiles?*role=eq.collector*', async (route) => {
     await route.fulfill({
       status: 200,
       contentType: 'application/json',

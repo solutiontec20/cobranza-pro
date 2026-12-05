@@ -1,14 +1,13 @@
-
 import { DOCUMENT } from '@angular/common';
 import {
   Component,
   computed,
-  effect,
   inject,
   OnDestroy,
   OnInit,
   viewChild
 } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 
 import { RouterLink } from '@angular/router';
 
@@ -93,11 +92,7 @@ export class Topbar implements OnInit, OnDestroy {
   );
 
   constructor() {
-    effect(() => {
-      const change = this.correctionRequestsStore.lastChange();
-
-      if (!change) return;
-
+    this.correctionRequestsStore.changes$.pipe(takeUntilDestroyed()).subscribe((change) => {
       if (
         !this.authService.isCollector() &&
         change.eventType === 'INSERT'

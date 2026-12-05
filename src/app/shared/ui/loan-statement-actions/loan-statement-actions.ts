@@ -1,8 +1,41 @@
-import { Component, inject, input, signal } from '@angular/core';
+import {
+  afterNextRender,
+  Component,
+  computed,
+  DestroyRef,
+  inject,
+  input,
+  signal,
+} from '@angular/core';
 import { MessageService } from 'primeng/api';
 import { ButtonModule } from 'primeng/button';
 import { LoanDetail } from '../../../core/models/loan.model';
-import { LoanStatementShareService } from '../../../core/services/loan-statement-share.service';
+import {
+  LOAN_STATEMENT_MIME,
+  LoanStatementFileKind,
+  LoanStatementShareService,
+} from '../../../core/services/loan-statement-share.service';
+
+type StatementAction =
+  | 'share-pdf'
+  | 'share-png'
+  | 'download-pdf'
+  | 'download-png'
+  | 'share-text'
+  | 'share-txt'
+  | 'download-txt'
+  | 'copy';
+
+const KIND_LABEL: Record<LoanStatementFileKind, string> = { pdf: 'PDF', png: 'imagen' };
+
+interface MoreOption {
+  action: StatementAction;
+  label: string;
+  icon: string;
+  run: () => Promise<void>;
+}
+
+let nextInstanceId = 0;
 
 @Component({
   selector: 'app-loan-statement-actions',
@@ -16,59 +49,92 @@ import { LoanStatementShareService } from '../../../core/services/loan-statement
             Estado de cuenta
           </h3>
           <p class="mt-1 mb-0 text-xs text-surface-500 dark:text-surface-400">
-            Cronograma, pagos realizados y saldo pendiente en un texto para enviar al cliente.
+            Cronograma de pagos y pagos recibidos para enviar al cliente en PDF, imagen o WhatsApp.
           </p>
         </div>
-        <div class="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
-          @if (statement.canShareText()) {
-            <button
+
+        <div class="grid grid-cols-1 gap-2 sm:flex sm:flex-wrap">
+          @if (whatsApp(); as link) {
+            <a
               pButton
-              type="button"
+              severity="success"
               class="w-full justify-center sm:w-auto"
-              [disabled]="busy()"
-              (click)="shareText()"
+              [href]="link.url"
+              target="_blank"
+              rel="noopener noreferrer"
             >
-              <i class="pi pi-share-alt" aria-hidden="true"></i> Compartir
-            </button>
+              <i class="pi pi-whatsapp" aria-hidden="true"></i>
+              WhatsApp {{ link.displayNumber }}
+              <span class="sr-only">(se abre en otra pestaña)</span>
+            </a>
           }
-          @if (statement.canShareFile()) {
+          @for (kind of fileKinds; track kind) {
             <button
               pButton
               type="button"
               severity="secondary"
               variant="outlined"
               class="w-full justify-center sm:w-auto"
-              [disabled]="busy()"
-              (click)="shareFile()"
+              [disabled]="busy() !== null"
+              [attr.aria-busy]="isBusy(kind) ? 'true' : null"
+              (click)="canShare[kind] ? shareFile(kind) : downloadFile(kind)"
             >
-              <i class="pi pi-paperclip" aria-hidden="true"></i> Enviar archivo .txt
+              <i
+                [class]="isBusy(kind) ? 'pi pi-spin pi-spinner' : kindIcon[kind]"
+                aria-hidden="true"
+              ></i>
+              {{ canShare[kind] ? 'Compartir' : 'Descargar' }} {{ kindLabel[kind] }}
             </button>
           }
           <button
             pButton
             type="button"
             severity="secondary"
-            variant="outlined"
+            variant="text"
             class="w-full justify-center sm:w-auto"
-            [disabled]="busy()"
-            (click)="download()"
+            [attr.aria-expanded]="showMore()"
+            [attr.aria-controls]="moreId"
+            (click)="showMore.set(!showMore())"
           >
-            <i class="pi pi-download" aria-hidden="true"></i> Descargar .txt
+            <i
+              [class]="showMore() ? 'pi pi-chevron-up' : 'pi pi-chevron-down'"
+              aria-hidden="true"
+            ></i>
+            Más opciones
           </button>
-          @if (statement.canCopy()) {
+        </div>
+
+        <div
+          [id]="moreId"
+          [hidden]="!showMore()"
+          class="grid grid-cols-1 gap-2 border-t border-surface-200 pt-3 sm:flex sm:flex-wrap dark:border-surface-700"
+        >
+          @for (option of moreOptions; track option.action) {
             <button
               pButton
               type="button"
               severity="secondary"
               variant="outlined"
+              size="small"
               class="w-full justify-center sm:w-auto"
-              [disabled]="busy()"
-              (click)="copy()"
+              [disabled]="busy() !== null"
+              [attr.aria-busy]="busy() === option.action ? 'true' : null"
+              (click)="option.run()"
             >
-              <i class="pi pi-copy" aria-hidden="true"></i> Copiar texto
+              <i
+                [class]="busy() === option.action ? 'pi pi-spin pi-spinner' : option.icon"
+                aria-hidden="true"
+              ></i>
+              {{ option.label }}
             </button>
           }
         </div>
+
+        @if (!whatsApp()) {
+          <p class="m-0 text-xs text-surface-500 dark:text-surface-400">
+            El cliente no tiene un celular válido registrado, por eso no se muestra WhatsApp.
+          </p>
+        }
       </div>
     }
   `,
@@ -78,35 +144,194 @@ export class LoanStatementActions {
 
   protected readonly statement = inject(LoanStatementShareService);
   private readonly messageService = inject(MessageService);
-  protected readonly busy = signal(false);
+
+  protected readonly fileKinds: readonly LoanStatementFileKind[] = ['pdf', 'png'];
+  protected readonly kindLabel = KIND_LABEL;
+  protected readonly kindIcon: Record<LoanStatementFileKind, string> = {
+    pdf: 'pi pi-file-pdf',
+    png: 'pi pi-image',
+  };
+  protected readonly canShare: Record<LoanStatementFileKind, boolean> = {
+    pdf: this.statement.canShareFile(LOAN_STATEMENT_MIME.pdf),
+    png: this.statement.canShareFile(LOAN_STATEMENT_MIME.png),
+  };
+
+  protected readonly busy = signal<StatementAction | null>(null);
+  protected readonly showMore = signal(false);
+  protected readonly moreId = `loan-statement-more-${nextInstanceId++}`;
+  protected readonly whatsApp = computed(() => this.statement.whatsAppLink(this.detail()));
+  /** Downloads when the main buttons share, plus the original plain-text options. */
+  protected readonly moreOptions: readonly MoreOption[] = [
+    ...this.fileKinds
+      .filter((kind) => this.canShare[kind])
+      .map<MoreOption>((kind) => ({
+        action: `download-${kind}`,
+        label: `Descargar ${KIND_LABEL[kind]}`,
+        icon: 'pi pi-download',
+        run: () => this.downloadFile(kind),
+      })),
+    ...(this.statement.canShareText()
+      ? [
+          {
+            action: 'share-text',
+            label: 'Compartir texto',
+            icon: 'pi pi-share-alt',
+            run: () => this.shareText(),
+          } satisfies MoreOption,
+        ]
+      : []),
+    ...(this.statement.canShareFile()
+      ? [
+          {
+            action: 'share-txt',
+            label: 'Enviar archivo .txt',
+            icon: 'pi pi-paperclip',
+            run: () => this.shareTxt(),
+          } satisfies MoreOption,
+        ]
+      : []),
+    {
+      action: 'download-txt',
+      label: 'Descargar .txt',
+      icon: 'pi pi-download',
+      run: () => this.downloadTxt(),
+    },
+    ...(this.statement.canCopy()
+      ? [
+          {
+            action: 'copy',
+            label: 'Copiar texto',
+            icon: 'pi pi-copy',
+            run: () => this.copy(),
+          } satisfies MoreOption,
+        ]
+      : []),
+  ];
+
+  /** Kept only when the browser rejects a share for lack of a recent tap, so the next tap is instant. */
+  private readonly prepared = new Map<LoanStatementFileKind, { detail: LoanDetail; file: File }>();
+
+  constructor() {
+    const destroyRef = inject(DestroyRef);
+    afterNextRender(() => {
+      if (!this.canShare.pdf && !this.canShare.png) return;
+      // Sharing must start right after the tap, so phones download the PDF code while idle.
+      const warmUp = () => void this.statement.preloadRenderers().catch(() => undefined);
+      if ('requestIdleCallback' in window) {
+        const handle = window.requestIdleCallback(warmUp, { timeout: 4000 });
+        destroyRef.onDestroy(() => window.cancelIdleCallback(handle));
+      } else {
+        const handle = setTimeout(warmUp, 1500);
+        destroyRef.onDestroy(() => clearTimeout(handle));
+      }
+    });
+  }
+
+  protected isBusy(kind: LoanStatementFileKind): boolean {
+    const action = this.busy();
+    return action === `share-${kind}` || action === `download-${kind}`;
+  }
+
+  protected shareFile(kind: LoanStatementFileKind): Promise<void> {
+    return this.run(
+      `share-${kind}`,
+      async () => {
+        const file = await this.fileFor(kind);
+        try {
+          await this.statement.shareGeneratedFile(file);
+          this.prepared.delete(kind);
+        } catch (error) {
+          if (error instanceof DOMException && error.name === 'NotAllowedError') {
+            this.prepared.set(kind, { detail: this.detail(), file });
+            this.messageService.add({
+              severity: 'info',
+              summary: `El ${KIND_LABEL[kind]} está listo`,
+              detail: `Toque "Compartir ${KIND_LABEL[kind]}" otra vez para enviarlo.`,
+            });
+            return;
+          }
+          throw error;
+        }
+      },
+      `No se pudo compartir el ${KIND_LABEL[kind]}.`,
+    );
+  }
+
+  protected downloadFile(kind: LoanStatementFileKind): Promise<void> {
+    return this.run(
+      `download-${kind}`,
+      async () => {
+        this.statement.downloadFile(await this.statement.createFile(kind, this.detail()));
+        this.notify(
+          kind === 'pdf' ? 'PDF descargado' : 'Imagen descargada',
+          'Revise la carpeta de descargas del dispositivo.',
+        );
+      },
+      `No se pudo generar el ${KIND_LABEL[kind]}.`,
+    );
+  }
 
   protected shareText(): Promise<void> {
-    return this.run(() => this.statement.shareText(this.detail()), 'No se pudo compartir.');
+    return this.run(
+      'share-text',
+      async () => {
+        await this.statement.shareText(this.detail());
+      },
+      'No se pudo compartir.',
+    );
   }
 
-  protected shareFile(): Promise<void> {
-    return this.run(() => this.statement.shareFile(this.detail()), 'No se pudo compartir.');
+  protected shareTxt(): Promise<void> {
+    return this.run(
+      'share-txt',
+      async () => {
+        await this.statement.shareFile(this.detail());
+      },
+      'No se pudo compartir.',
+    );
   }
 
-  protected download(): Promise<void> {
-    return this.run(async () => {
-      this.statement.download(this.detail());
-      this.notify('Estado de cuenta descargado', 'Revise la carpeta de descargas del dispositivo.');
-    }, 'No se pudo descargar el archivo.');
+  protected downloadTxt(): Promise<void> {
+    return this.run(
+      'download-txt',
+      async () => {
+        this.statement.download(this.detail());
+        this.notify(
+          'Estado de cuenta descargado',
+          'Revise la carpeta de descargas del dispositivo.',
+        );
+      },
+      'No se pudo descargar el archivo.',
+    );
   }
 
   protected copy(): Promise<void> {
-    return this.run(async () => {
-      await this.statement.copy(this.detail());
-      this.notify('Texto copiado', 'Ya puede pegarlo en WhatsApp, correo o un mensaje.');
-    }, 'No se pudo copiar el texto.');
+    return this.run(
+      'copy',
+      async () => {
+        await this.statement.copy(this.detail());
+        this.notify('Texto copiado', 'Ya puede pegarlo en WhatsApp, correo o un mensaje.');
+      },
+      'No se pudo copiar el texto.',
+    );
   }
 
-  private async run(action: () => Promise<unknown>, failure: string): Promise<void> {
+  private async fileFor(kind: LoanStatementFileKind): Promise<File> {
+    const ready = this.prepared.get(kind);
+    if (ready && ready.detail === this.detail()) return ready.file;
+    this.prepared.delete(kind);
+    return this.statement.createFile(kind, this.detail());
+  }
+
+  private async run(
+    action: StatementAction,
+    task: () => Promise<void>,
+    failure: string,
+  ): Promise<void> {
     if (this.busy()) return;
-    this.busy.set(true);
+    this.busy.set(action);
     try {
-      await action();
+      await task();
     } catch {
       this.messageService.add({
         severity: 'error',
@@ -114,7 +339,7 @@ export class LoanStatementActions {
         detail: `${failure} Intente nuevamente o use otra opción.`,
       });
     } finally {
-      this.busy.set(false);
+      this.busy.set(null);
     }
   }
 
