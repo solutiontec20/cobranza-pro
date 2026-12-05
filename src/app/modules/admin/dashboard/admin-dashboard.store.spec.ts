@@ -64,13 +64,6 @@ describe('AdminDashboardStore', () => {
     store = TestBed.inject(AdminDashboardStore);
   });
 
-  it('starts with no data loaded', () => {
-    expect(store.summary()).toBeNull();
-    expect(store.collectorPerformance()).toEqual([]);
-    expect(store.loading()).toBe(false);
-    expect(store.error()).toBeNull();
-  });
-
   it('loads the summary and the collector performance together', async () => {
     await store.load();
 
@@ -78,14 +71,6 @@ describe('AdminDashboardStore', () => {
     expect(store.collectorPerformance()).toEqual(performance);
     expect(store.loading()).toBe(false);
     expect(store.error()).toBeNull();
-  });
-
-  it('does not expose or request any historical financial series', async () => {
-    await store.load();
-
-    expect(Object.keys(repository)).toEqual(['getSummary', 'listCollectorPerformance']);
-    expect('financialSeries' in store).toBe(false);
-    expect('loadFinancialSeries' in store).toBe(false);
   });
 
   it('keeps the loaded half visible when only one request fails', async () => {

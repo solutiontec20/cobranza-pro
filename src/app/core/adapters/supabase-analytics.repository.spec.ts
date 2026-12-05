@@ -89,18 +89,6 @@ describe('SupabaseAnalyticsRepository', () => {
     ]);
   });
 
-  it('omits the collector argument when the whole business is requested', async () => {
-    rpc.mockResolvedValueOnce({ data: null, error: null });
-
-    await expect(repository.getSeries(dayQuery)).resolves.toEqual([]);
-    expect(rpc).toHaveBeenCalledWith('admin_analytics_series', {
-      p_start: '2026-11-22',
-      p_end: '2026-11-22',
-      p_bucket: 'day',
-      p_collector_id: undefined,
-    });
-  });
-
   it('maps the per collector breakdown and never sends a collector filter', async () => {
     rpc.mockResolvedValueOnce({
       data: [

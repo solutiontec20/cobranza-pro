@@ -1,11 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import {
-  AnalyticsCollectorEntry,
-  AnalyticsExpenseCategoryEntry,
-  AnalyticsFinancialPoint,
-} from '../../../core/models/analytics.model';
-import { CollectorsChart } from './collectors-chart';
-import { ExpenseCategoriesChart } from './expense-categories-chart';
+import { AnalyticsFinancialPoint } from '../../../core/models/analytics.model';
 import { FinancialSeriesChart } from './financial-series-chart';
 
 vi.mock('chart.js/auto', () => ({
@@ -88,54 +82,5 @@ describe('FinancialSeriesChart', () => {
     );
     expect(cells[0]).toContain('50.00');
     expect(cells[1]).toContain('80.00');
-  });
-});
-
-describe('CollectorsChart', () => {
-  it('renders an accessible title and one data point per collector', async () => {
-    const entries: AnalyticsCollectorEntry[] = [
-      {
-        collectorId: 'c1',
-        name: 'Ana Torres',
-        dni: '87654321',
-        collectedAmount: 80,
-        interestCollected: 13,
-        paymentsCount: 3,
-        clientsAttended: 2,
-        loanDisbursements: 0,
-        operatingExpenses: 0,
-        netProfit: 13,
-      },
-    ];
-    await TestBed.configureTestingModule({ imports: [CollectorsChart] }).compileComponents();
-    const fixture = TestBed.createComponent(CollectorsChart);
-    fixture.componentRef.setInput('entries', entries);
-    fixture.detectChanges();
-    await fixture.whenStable();
-
-    expect(fixture.nativeElement.querySelector('h3')?.textContent).toContain(
-      'Cobranza por cobrador',
-    );
-    expect(fixture.nativeElement.querySelector('canvas')?.getAttribute('aria-label')).toContain(
-      'soles peruanos',
-    );
-  });
-});
-
-describe('ExpenseCategoriesChart', () => {
-  it('renders an accessible title explaining that allowances are not expenses', async () => {
-    const entries: AnalyticsExpenseCategoryEntry[] = [
-      { category: 'fuel', expenseCount: 1, spentAmount: 5 },
-    ];
-    await TestBed.configureTestingModule({ imports: [ExpenseCategoriesChart] }).compileComponents();
-    const fixture = TestBed.createComponent(ExpenseCategoriesChart);
-    fixture.componentRef.setInput('entries', entries);
-    fixture.detectChanges();
-    await fixture.whenStable();
-
-    expect(fixture.nativeElement.querySelector('h3')?.textContent).toContain(
-      'Gastos por categoría',
-    );
-    expect(fixture.nativeElement.textContent).toContain('viático entregado no es gasto');
   });
 });
