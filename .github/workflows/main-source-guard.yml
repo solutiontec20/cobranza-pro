@@ -1,0 +1,31 @@
+name: Main source guard
+
+on:
+  pull_request:
+    branches:
+      - main
+    types: [opened, edited, reopened, synchronize]
+
+permissions: {}
+
+jobs:
+  require-dev-source:
+    name: Only dev can merge into main
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+
+    steps:
+      - name: Check the pull request source branch
+        env:
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          BASE_REPO: ${{ github.repository }}
+        run: |
+          if [ "$HEAD_REF" = "dev" ] && [ "$HEAD_REPO" = "$BASE_REPO" ]; then
+            echo "Source is $BASE_REPO:dev, allowed."
+            exit 0
+          fi
+
+          echo "::error title=Only dev can merge into main::Open this pull request against dev instead."
+          printf 'Rejected source: %s:%s\n' "$HEAD_REPO" "$HEAD_REF"
+          exit 1

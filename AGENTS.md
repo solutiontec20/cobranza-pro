@@ -379,6 +379,7 @@ Current state: `e2e/auth/login.spec.ts` (asserts `/login` loads) plus **responsi
 - `audit-security.yml` (push/PR on `main`): `pnpm audit --audit-level=high` and `pnpm audit signatures`.
 - `deploy-dev.yml` (push to `dev`): build, then `pnpm wrangler preview --name dev` (Cloudflare).
 - `deploy-production.yml` (push to `main`, GitHub environment `Production`): `pnpm functions:check`, then **`supabase db push` to the production database (`--dry-run` first, then for real) and `supabase functions deploy`**, then the Cloudflare deploy. Merging to `main` therefore applies new migrations to PROD — migrations must be additive, tested in DEV/local first, and never edit an already-applied file.
+- `main-source-guard.yml` (PRs targeting `main`): job `Only dev can merge into main` fails unless the pull request comes from this repository's `dev` branch. GitHub has no native rule for allowed source branches, so this job is meant to be a required status check in the `main` ruleset; renaming the job breaks that requirement. It uses `pull_request` (`pull_request_target` is blocked by default in public repositories since 2026-12-02), reads only the event payload and has no token permissions — keep it without checkout or secrets.
 - Mirror CI locally before pushing a PR: `pnpm test:ci && pnpm build && pnpm e2e`, plus `pnpm functions:check` if you touched an Edge Function, and `pnpm supabase db lint --local --level error && pnpm supabase test db` if you touched `supabase/`.
 
 ## Environments

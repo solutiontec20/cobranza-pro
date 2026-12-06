@@ -1,0 +1,27 @@
+{
+	"mcpServers": {
+		"angular-cli": {
+			"type": "stdio",
+			"command": "pnpm",
+			"args": [
+				"exec",
+				"ng",
+				"mcp"
+			],
+			"tools": [
+				"*"
+			]
+		},
+		"primeng": {
+			"type": "stdio",
+			"command": "pnpm",
+			"args": [
+				"exec",
+				"primeng-mcp"
+			],
+			"tools": [
+				"*"
+			]
+		}
+	}
+}
