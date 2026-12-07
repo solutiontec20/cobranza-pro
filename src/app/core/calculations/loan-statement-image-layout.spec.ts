@@ -113,6 +113,24 @@ describe('layoutLoanStatementImage', () => {
     );
   });
 
+  it('draws the Progreso logo on a white header with the title and issue date on the right', () => {
+    const header = layoutLoanStatementImage(statementFor(5, 3)).ops.filter((op) => op.y < 170);
+
+    expect(header.filter((op) => op.kind === 'circle')).toHaveLength(4);
+    expect(header).toContainEqual(expect.objectContaining({ kind: 'text', text: 'Progreso' }));
+    expect(header).toContainEqual(
+      expect.objectContaining({ kind: 'text', text: 'Estado de cuenta', align: 'right' }),
+    );
+    expect(header).toContainEqual(
+      expect.objectContaining({
+        kind: 'text',
+        text: expect.stringMatching(/^Emitido \d{2}\/\d{2}\/\d{4}/),
+        align: 'right',
+      }),
+    );
+    expect(header.some((op) => op.kind === 'rect' && op.width === IMAGE_WIDTH)).toBe(false);
+  });
+
   it('never draws the phone, address, notes or collector', () => {
     const drawn = texts(layoutLoanStatementImage(statementFor(5, 3))).join('\n');
 

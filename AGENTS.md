@@ -1,8 +1,10 @@
-# CobranzaPro
+# Progreso
 
 ## Project Purpose
 
-CobranzaPro is a web application for managing customers, loans, installments, payments, balances, late payments and collector portfolios.
+Progreso is a web application for managing customers, loans, installments, payments, balances, late payments and collector portfolios.
+
+The product was renamed from CobranzaPro to Progreso. Technical identifiers keep the old name on purpose: the Auth email domain `@auth.cobranzapro.local` (renaming it locks every existing user out), the `cobranza-pro` package, Angular project and Cloudflare worker (renaming the worker changes the production URL), `public/cobranzapro-*.svg` file names, `localStorage` keys, `cobranzapro_test.*` / `cobranzapro_seed.*` SQL settings and applied migrations. Use "Progreso" only for user-facing text.
 
 The application handles financial data, so security, auditability and data consistency are mandatory.
 
@@ -114,6 +116,7 @@ NG_APP_PRIMENG_UI_KEY=
 - SPA / CSR only.
 - Do not introduce SSR.
 - Do not introduce Astro for the application.
+- Installable PWA **without a service worker** (no offline support): `public/manifest.webmanifest`, icons in `public/icons/` (`any` and `maskable` at 192/512 px, `apple-touch-icon.png` at 180 px) and the iOS tags in `src/index.html`. Covered by `e2e/pwa/installable.spec.ts`, which needs the full Chromium (`channel: 'chromium'`) because the default headless shell has no installability checker and always reports no errors. Cloudflare's SPA fallback answers a missing icon with `index.html` (200), so never assume a 404 will reveal it. Adding `@angular/service-worker` is Fase 1b of `docs/technical/PWA_OFFLINE_COBRADORES_ESPECIFICACION_TECNICA.md`: do it only with that plan (update strategy, never cache Supabase responses).
 - Do not introduce a global state library unless a concrete problem requires it.
 - Prefer Angular Signals, computed values and focused services first.
 - Do not introduce libraries without a concrete requirement.
@@ -180,7 +183,7 @@ New singleton/root services: use `@Service()`. New per-route feature stores: use
 
 ### Routing and role gating
 
-`app.routes.ts`: `/login` (guarded by `publicGuard`) and a post-login shell (`shell/app-shell`, `authGuard` on activate + activateChild) whose children are `cambiar-pin`, `cobrador` (`canMatch: [collectorCanMatch]`, `canActivate: [operationalGuard]`, lazy `COLLECTOR_ROUTES`) and `admin` (`canMatch: [adminCanMatch]`, `operationalGuard`, lazy `ADMIN_ROUTES`; admin **and** supervisor share these routes). `collectorCanMatch`/`adminCanMatch` redirect a user of the wrong role to their own area; anything unmatched goes to `/login`. Route `title`s use the `'<Nombre> | CobranzaPro'` format. Frontend gating is UX only — authorization is enforced by RLS/RPCs.
+`app.routes.ts`: `/login` (guarded by `publicGuard`) and a post-login shell (`shell/app-shell`, `authGuard` on activate + activateChild) whose children are `cambiar-pin`, `cobrador` (`canMatch: [collectorCanMatch]`, `canActivate: [operationalGuard]`, lazy `COLLECTOR_ROUTES`) and `admin` (`canMatch: [adminCanMatch]`, `operationalGuard`, lazy `ADMIN_ROUTES`; admin **and** supervisor share these routes). `collectorCanMatch`/`adminCanMatch` redirect a user of the wrong role to their own area; anything unmatched goes to `/login`. Route `title`s use the `'<Nombre> | Progreso'` format. Frontend gating is UX only — authorization is enforced by RLS/RPCs.
 
 ### Error handling (`AppError`)
 
@@ -370,7 +373,7 @@ Use Playwright only for critical journeys, such as:
 
 Do not create E2E tests for purely cosmetic behavior.
 
-Current state: `e2e/auth/login.spec.ts` (asserts `/login` loads) plus **responsive smoke specs** (`e2e/admin/dashboard-responsive.spec.ts`, `e2e/responsive/routes-responsive.spec.ts`, helper `e2e/support/responsive-smoke.ts`). The smoke specs do **not** hit Supabase: `prepareResponsiveSmoke` seeds a fake Supabase session in `localStorage` (key `sb-<project-ref>-auth-token`, derived from `NG_APP_SUPABASE_URL`, which `playwright.config.ts` loads from `.env`), stubs `**/auth/v1/user`, the user's `profiles` row (`profiles?id=eq.<id>`) and every other `**/rest/v1/**` request (e.g. `/rpc/current_access_status`, `/rpc/admin_dashboard_summary`, default `[]`), runs at 360/768/1280 px viewports and fails on console/page errors. The app ignores any profile cached by the page, so a spec that only writes `localStorage['cobranzapro_user']` lands on `/login`. Stubs for lists of collectors must match `profiles?*role=eq.collector*`, otherwise they swallow the session profile. When you add or rename an RPC that a screen calls on load, update the stub so these specs keep passing. The full list of critical journeys above is the target coverage, not what's implemented — don't assume real-login journeys exist without checking `e2e/`. `playwright.config.ts` starts `pnpm exec ng serve --host 127.0.0.1 --port 4200` (reuses a running server locally) unless `PLAYWRIGHT_BASE_URL` is set; Chromium only, serial (`fullyParallel: false`), in CI 1 retry, `maxFailures: 5` (a broken shared helper fails fast instead of retrying every test) and `failOnFlakyTests`.
+Current state: `e2e/auth/login.spec.ts` (asserts `/login` loads), `e2e/pwa/installable.spec.ts` (Chrome's installability check plus the iPhone icon, see Application Architecture) plus **responsive smoke specs** (`e2e/admin/dashboard-responsive.spec.ts`, `e2e/responsive/routes-responsive.spec.ts`, helper `e2e/support/responsive-smoke.ts`). The smoke specs do **not** hit Supabase: `prepareResponsiveSmoke` seeds a fake Supabase session in `localStorage` (key `sb-<project-ref>-auth-token`, derived from `NG_APP_SUPABASE_URL`, which `playwright.config.ts` loads from `.env`), stubs `**/auth/v1/user`, the user's `profiles` row (`profiles?id=eq.<id>`) and every other `**/rest/v1/**` request (e.g. `/rpc/current_access_status`, `/rpc/admin_dashboard_summary`, default `[]`), runs at 360/768/1280 px viewports and fails on console/page errors. The app ignores any profile cached by the page, so a spec that only writes `localStorage['cobranzapro_user']` lands on `/login`. Stubs for lists of collectors must match `profiles?*role=eq.collector*`, otherwise they swallow the session profile. When you add or rename an RPC that a screen calls on load, update the stub so these specs keep passing. The full list of critical journeys above is the target coverage, not what's implemented — don't assume real-login journeys exist without checking `e2e/`. `playwright.config.ts` starts `pnpm exec ng serve --host 127.0.0.1 --port 4200` (reuses a running server locally) unless `PLAYWRIGHT_BASE_URL` is set; Chromium only, serial (`fullyParallel: false`), in CI 1 retry, `maxFailures: 5` (a broken shared helper fails fast instead of retrying every test) and `failOnFlakyTests`.
 
 ## CI and deployment (`.github/workflows/`)
 

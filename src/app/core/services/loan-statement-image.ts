@@ -5,9 +5,23 @@ const FONT_FAMILY =
   'Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
 
 function draw(context: CanvasRenderingContext2D, op: ImageOp): void {
+  if (op.kind === 'circle') {
+    context.fillStyle = op.color;
+    context.beginPath();
+    context.arc(op.x, op.y, op.radius, 0, Math.PI * 2);
+    context.fill();
+    return;
+  }
   if (op.kind === 'rect') {
     context.fillStyle = op.color;
-    context.fillRect(op.x, op.y, op.width, op.height);
+    // roundRect needs Safari 16+; older browsers fall back to square corners.
+    if (op.radius && typeof context.roundRect === 'function') {
+      context.beginPath();
+      context.roundRect(op.x, op.y, op.width, op.height, op.radius);
+      context.fill();
+    } else {
+      context.fillRect(op.x, op.y, op.width, op.height);
+    }
     return;
   }
   context.font = `${op.font.weight} ${op.font.size}px ${FONT_FAMILY}`;

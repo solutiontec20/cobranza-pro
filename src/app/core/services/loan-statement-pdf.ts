@@ -1,6 +1,7 @@
 import type { jsPDF } from 'jspdf';
 import type { CellHookData, UserOptions } from 'jspdf-autotable';
 
+import { BRAND_INK, quipuMark } from '../calculations/brand-mark';
 import { formatEsDate } from '../calculations/date-time';
 import { formatStatementMoney, LoanStatement } from '../calculations/loan-statement';
 
@@ -40,6 +41,19 @@ function drawTable(doc: jsPDF, autoTable: AutoTable, startY: number, options: Us
   return finalY;
 }
 
+function drawBrandMark(doc: jsPDF, left: number, top: number, size: number): void {
+  for (const shape of quipuMark(left, top, size)) {
+    doc.setFillColor(shape.color);
+    if (shape.kind === 'circle') {
+      doc.circle(shape.x, shape.y, shape.radius, 'F');
+    } else if (shape.radius > 0) {
+      doc.roundedRect(shape.x, shape.y, shape.width, shape.height, shape.radius, shape.radius, 'F');
+    } else {
+      doc.rect(shape.x, shape.y, shape.width, shape.height, 'F');
+    }
+  }
+}
+
 function sectionTitle(doc: jsPDF, title: string, y: number): number {
   const pageBottom = doc.internal.pageSize.getHeight() - 90;
   if (y > pageBottom) {
@@ -59,31 +73,39 @@ export async function createLoanStatementPdf(statement: LoanStatement): Promise<
   const pageWidth = doc.internal.pageSize.getWidth();
   const { client, loan, summary, installments, payments } = statement;
 
-  doc.setProperties({ title: `Estado de cuenta - DNI ${client.dni}`, creator: 'CobranzaPro' });
+  doc.setProperties({ title: `Estado de cuenta - DNI ${client.dni}`, creator: 'Progreso' });
 
+  // White header: logo on the left, title and issue date on the right, blue rule below.
+  drawBrandMark(doc, MARGIN, 34, 30);
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(18);
-  doc.setTextColor(...PRIMARY);
-  doc.text('Estado de cuenta del préstamo', MARGIN, 52);
+  doc.setTextColor(BRAND_INK);
+  doc.text('Progreso', MARGIN + 38, 56);
+  doc.setFontSize(14);
+  doc.setTextColor(...TEXT);
+  doc.text('Estado de cuenta del préstamo', pageWidth - MARGIN, 48, { align: 'right' });
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(9);
   doc.setTextColor(...MUTED);
   doc.text(
-    `CobranzaPro - Emitido: ${formatEsDate(statement.issuedAt, 'short-datetime')} (hora de Lima)`,
-    MARGIN,
-    68,
+    `Emitido: ${formatEsDate(statement.issuedAt, 'short-datetime')} (hora de Lima)`,
+    pageWidth - MARGIN,
+    62,
+    { align: 'right' },
   );
+  doc.setFillColor(...PRIMARY);
+  doc.rect(MARGIN, 74, pageWidth - MARGIN * 2, 1.5, 'F');
 
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(13);
   doc.setTextColor(...TEXT);
-  doc.text(client.fullName, MARGIN, 96, { maxWidth: pageWidth - MARGIN * 2 });
+  doc.text(client.fullName, MARGIN, 100, { maxWidth: pageWidth - MARGIN * 2 });
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(10);
   doc.setTextColor(...MUTED);
-  doc.text(`DNI: ${client.dni}`, MARGIN, 112);
+  doc.text(`DNI: ${client.dni}`, MARGIN, 116);
 
-  let y = drawTable(doc, autoTable, 126, {
+  let y = drawTable(doc, autoTable, 130, {
     theme: 'grid',
     head: [['Saldo pendiente', 'Total pagado', 'Cuotas pagadas', 'Monto vencido']],
     body: [

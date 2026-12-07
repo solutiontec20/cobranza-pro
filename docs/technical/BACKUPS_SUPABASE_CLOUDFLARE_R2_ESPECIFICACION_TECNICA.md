@@ -1,13 +1,13 @@
 # Especificación técnica: respaldos de Supabase en Cloudflare R2
 
-**Proyecto:** CobranzaPro  
+**Proyecto:** Progreso  
 **Estado:** propuesta técnica  
 **Fecha:** 22 de noviembre de 2026  
 **Alcance:** base de datos PostgreSQL de producción
 
 ## 1. Resumen ejecutivo
 
-CobranzaPro debe generar respaldos lógicos de su base de datos Supabase mediante un
+Progreso debe generar respaldos lógicos de su base de datos Supabase mediante un
 workflow programado de GitHub Actions, cifrarlos antes de salir del runner y almacenarlos
 en un bucket privado de Cloudflare R2.
 
@@ -279,7 +279,7 @@ backup cifrado no puede recuperarse.
 
 ### 8.3 Cifrado
 
-R2 cifra objetos en reposo y usa TLS en tránsito. Aun así, CobranzaPro debe cifrar del lado
+R2 cifra objetos en reposo y usa TLS en tránsito. Aun así, Progreso debe cifrar del lado
 cliente porque el respaldo contiene datos personales y financieros.
 
 Esto separa dos riesgos:
@@ -326,7 +326,7 @@ Total aproximado     = 7.2 GB-mes
 ```
 
 Ese ejemplo entraría en la capa gratuita actual, pero no demuestra el tamaño real de
-CobranzaPro. Durante el piloto se deben registrar:
+Progreso. Durante el piloto se deben registrar:
 
 - tamaño de `roles.sql`, `schema.sql` y `data.sql`;
 - tamaño comprimido y cifrado;
@@ -494,7 +494,7 @@ La estrategia se considera lista para producción cuando:
 ## 18. Recomendación final
 
 Implementar GitHub Actions + Supabase CLI + cifrado `age` + Cloudflare R2 es una solución
-adecuada y proporcional para CobranzaPro en Supabase Free.
+adecuada y proporcional para Progreso en Supabase Free.
 
 No conviene construir un sistema complejo ni un Worker adicional. La prioridad no es solo
 “guardar un archivo”, sino demostrar periódicamente que los usuarios, RLS y operaciones

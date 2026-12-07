@@ -1,3 +1,4 @@
+import { BRAND_INK, quipuMark } from './brand-mark';
 import { formatEsDate } from './date-time';
 import {
   formatStatementMoney,
@@ -20,7 +21,6 @@ const LAST_PAYMENTS = 10;
 
 const COLORS = {
   primary: '#1d4ed8',
-  onPrimary: '#ffffff',
   background: '#ffffff',
   text: '#0f172a',
   muted: '#475569',
@@ -37,7 +37,16 @@ export interface ImageFont {
 }
 
 export type ImageOp =
-  | { kind: 'rect'; x: number; y: number; width: number; height: number; color: string }
+  | {
+      kind: 'rect';
+      x: number;
+      y: number;
+      width: number;
+      height: number;
+      color: string;
+      radius?: number;
+    }
+  | { kind: 'circle'; x: number; y: number; radius: number; color: string }
   | {
       kind: 'text';
       x: number;
@@ -195,15 +204,28 @@ export function layoutLoanStatementImage(statement: LoanStatement): LoanStatemen
     });
   };
 
-  rect(0, 0, IMAGE_WIDTH, 170, COLORS.primary);
-  text('Estado de cuenta', PADDING, 82, { size: 48, weight: 700 }, COLORS.onPrimary);
+  // White header: logo on the left, title and issue date on the right, blue rule below.
+  ops.push(...quipuMark(PADDING, 48, 72));
+  text('Progreso', PADDING + 92, 100, { size: 44, weight: 700 }, BRAND_INK, 'left', 300);
   text(
-    `CobranzaPro · Emitido ${formatEsDate(statement.issuedAt, 'short-datetime')} (hora de Lima)`,
-    PADDING,
-    130,
-    { size: 26, weight: 400 },
-    COLORS.onPrimary,
+    'Estado de cuenta',
+    IMAGE_WIDTH - PADDING,
+    80,
+    { size: 34, weight: 700 },
+    COLORS.text,
+    'right',
+    520,
   );
+  text(
+    `Emitido ${formatEsDate(statement.issuedAt, 'short-datetime')} (hora de Lima)`,
+    IMAGE_WIDTH - PADDING,
+    116,
+    { size: 22, weight: 400 },
+    COLORS.muted,
+    'right',
+    520,
+  );
+  rect(PADDING, 150, CONTENT_WIDTH, 4, COLORS.primary);
   y = 170;
 
   y += 72;

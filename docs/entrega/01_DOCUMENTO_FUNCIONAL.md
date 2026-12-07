@@ -1,6 +1,6 @@
-# CobranzaPro — Documento funcional
+# Progreso — Documento funcional
 
-Este documento define **qué debe hacer CobranzaPro**, quién puede realizar cada operación y qué criterios se usarán para aceptar la solución. También separa con claridad lo que ya está implementado de lo que sigue pendiente, para evitar que una propuesta futura se interprete como una funcionalidad entregada.
+Este documento define **qué debe hacer Progreso**, quién puede realizar cada operación y qué criterios se usarán para aceptar la solución. También separa con claridad lo que ya está implementado de lo que sigue pendiente, para evitar que una propuesta futura se interprete como una funcionalidad entregada.
 
 > **Nota de aceptación:** este documento establece requisitos y criterios de aceptación. Los casos ejecutados, datos de prueba, evidencias, incidencias y resultados de aceptación se registrarán en un **Plan y acta de pruebas UAT independiente**.
 
@@ -9,7 +9,7 @@ Este documento define **qué debe hacer CobranzaPro**, quién puede realizar cad
 | Campo | Valor |
 |---|---|
 | Código | CP-DF-001 |
-| Nombre | Documento funcional de CobranzaPro |
+| Nombre | Documento funcional de Progreso |
 | Versión | 0.1 |
 | Fecha | 11 de noviembre de 2026 |
 | Estado | Borrador para revisión y validación del cliente |
@@ -39,7 +39,7 @@ Este documento define **qué debe hacer CobranzaPro**, quién puede realizar cad
 
 ### 2.1 Propósito
 
-CobranzaPro centraliza la administración de clientes, préstamos, cuotas, cobranzas, morosidad, carteras de cobradores, solicitudes de corrección y cierres de caja. Su finalidad es reemplazar controles dispersos por una fuente única, protegida por roles y con trazabilidad de las operaciones financieras.
+Progreso centraliza la administración de clientes, préstamos, cuotas, cobranzas, morosidad, carteras de cobradores, solicitudes de corrección y cierres de caja. Su finalidad es reemplazar controles dispersos por una fuente única, protegida por roles y con trazabilidad de las operaciones financieras.
 
 ### 2.2 Objetivos
 
@@ -68,7 +68,7 @@ CobranzaPro centraliza la administración de clientes, préstamos, cuotas, cobra
 
 ```mermaid
 flowchart LR
-    A[Administrador] --> WEB[CobranzaPro web]
+    A[Administrador] --> WEB[Progreso web]
     S[Supervisor] --> WEB
     C[Cobrador] --> WEB
     WEB --> AUTH[Supabase Auth]
@@ -194,7 +194,7 @@ flowchart TD
 ```mermaid
 sequenceDiagram
     participant C as Cobrador
-    participant CP as CobranzaPro
+    participant CP as Progreso
     participant AS as Administrador/Supervisor
     C->>CP: Envía solicitud y motivo
     CP-->>AS: Notifica solicitud pendiente
