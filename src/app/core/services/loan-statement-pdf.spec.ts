@@ -77,4 +77,14 @@ describe('loan statement PDF', () => {
     expect(content).not.toContain('999888777');
     expect(content).not.toContain('Rosa Cobradora');
   });
+
+  it('draws the Progreso logo with its blue and green knots in the header', async () => {
+    const blob = await renderLoanStatementPdf(buildLoanStatement(detailWith(3), ISSUED_AT));
+    const content = new TextDecoder('latin1').decode(await blob.arrayBuffer());
+
+    expect(content).toContain('(Progreso) Tj');
+    // #2563eb and #059669, as jsPDF writes fill colors (two decimals).
+    expect(content).toContain('0.15 0.39 0.92 rg');
+    expect(content).toContain('0.02 0.59 0.41 rg');
+  });
 });

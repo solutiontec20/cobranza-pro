@@ -1,7 +1,7 @@
 # Especificación técnica del módulo de Analíticas
 
 > **Estado:** Propuesta técnica previa a implementación  
-> **Aplicación:** CobranzaPro  
+> **Aplicación:** Progreso  
 > **Usuarios:** Administradores y supervisores
 
 ## 1. Decisión propuesta
@@ -102,7 +102,7 @@ aplicados al área administrativa.
 ```ts
 {
   path: 'analiticas',
-  title: 'Analíticas | CobranzaPro',
+  title: 'Analíticas | Progreso',
   loadComponent: () => import('./analytics/analytics'),
   providers: [
     AnalyticsStore,

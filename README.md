@@ -1,4 +1,4 @@
-# CobranzaPro
+# Progreso
 
 Sistema web para la gestión de préstamos, cobranzas, clientes, cuotas, pagos, saldos y atrasos.
 

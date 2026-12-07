@@ -194,7 +194,7 @@ export function buildLoanStatementText(detail: LoanDetail, issuedAt: Date): stri
 
   const lines: string[] = [
     'ESTADO DE CUENTA DEL PRÉSTAMO',
-    'CobranzaPro',
+    'Progreso',
     `Emitido: ${formatEsDate(issuedAt, 'short-datetime')} (hora de Lima)`,
     '',
     SEPARATOR,

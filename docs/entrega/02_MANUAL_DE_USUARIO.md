@@ -1,4 +1,4 @@
-# CobranzaPro — Manual de usuario
+# Progreso — Manual de usuario
 
 **Guía operativa para administradores, supervisores y cobradores**
 
@@ -28,10 +28,11 @@
 | 0.4 | 03/12/2026 | Se incorporan en Analíticas las tarjetas **Por cobrar** y **Pendiente del período** y la columna Por cobrar del detalle | Equipo TI |
 | 0.5 | 04/12/2026 | El estado de cuenta del préstamo se envía como PDF o imagen, y se abre el chat de WhatsApp del cliente cuando tiene un celular válido | Equipo TI |
 | 0.6 | 04/12/2026 | Se incorpora el historial de préstamos del cliente, con acceso a los préstamos renovados, pagados y anulados (en solo lectura para el cobrador) | Equipo TI |
+| 0.7 | 06/12/2026 | Se incorpora la instalación de Progreso en la pantalla de inicio del celular o de la computadora | Equipo TI |
 
 ### 1.2 Objetivo
 
-Este manual explica cómo utilizar CobranzaPro para consultar carteras, registrar clientes, administrar préstamos y pagos, atender solicitudes de corrección y efectuar el cierre diario. Está organizado por rol para que cada usuario consulte únicamente las tareas que le corresponden.
+Este manual explica cómo utilizar Progreso para consultar carteras, registrar clientes, administrar préstamos y pagos, atender solicitudes de corrección y efectuar el cierre diario. Está organizado por rol para que cada usuario consulte únicamente las tareas que le corresponden.
 
 ### 1.3 Alcance del manual
 
@@ -40,6 +41,7 @@ Se documentan las funciones operativas disponibles en la aplicación actual:
 - ingreso con DNI y PIN;
 - cambio obligatorio o voluntario de PIN;
 - navegación en computadora, tableta y teléfono;
+- instalación opcional en la pantalla de inicio del celular o de la computadora;
 - paneles de administrador y cobrador;
 - gestión de cobradores, clientes, préstamos, pagos y renovaciones;
 - solicitudes de corrección y notificaciones;
@@ -56,7 +58,7 @@ No se enseñan como disponibles la importación masiva desde Excel, las fotograf
 
 ## 2. Inicio rápido
 
-1. Abra la dirección web de CobranzaPro entregada por la organización.
+1. Abra la dirección web de Progreso entregada por la organización.
 2. Ingrese su DNI de ocho dígitos y su PIN de seis dígitos.
 3. Si el sistema solicita cambiar un PIN temporal, complete el cambio antes de continuar.
 4. Abra el menú principal y seleccione la tarea correspondiente a su rol.
@@ -82,7 +84,7 @@ No se enseñan como disponibles la importación masiva desde Excel, las fotograf
 - Permiso del navegador para descargar archivos cuando se utilicen exportaciones.
 - Uso de un dispositivo protegido con bloqueo de pantalla.
 
-Los administradores y supervisores no tienen restricción horaria. La aplicación es web: no necesita instalarse como aplicación móvil nativa.
+Los administradores y supervisores no tienen restricción horaria. La aplicación es web y no necesita una aplicación móvil nativa. Opcionalmente puede instalarse en la pantalla de inicio del celular o de la computadora para abrirla como una aplicación (ver **GEN-06**); igual necesita conexión a Internet.
 
 ### 3.2 Roles y permisos
 
@@ -129,7 +131,7 @@ La barra superior contiene el cambio de tema claro/oscuro y la campana de notifi
 **Objetivo:** Acceder al área autorizada para el usuario.  
 **Prerrequisitos:** DNI y PIN vigentes; cobradores dentro del horario permitido.
 
-1. Abra CobranzaPro.
+1. Abra Progreso.
 2. Escriba el DNI de ocho dígitos, sin espacios ni guiones.
 3. Escriba el PIN de seis dígitos.
 4. Utilice el icono del campo PIN solo si necesita verificar lo digitado y nadie puede observar la pantalla.
@@ -247,6 +249,44 @@ Antes de enviarlo, confirme que el número o contacto de destino pertenece al cl
 | Aparece un aviso de error en el historial | Toque **Reintentar**. Si persiste, revise la conexión |
 
 > **CAPTURA 27 — Historial de préstamos del cliente (administrador).** Capturar en escritorio el bloque Historial de préstamos de un cliente con un préstamo renovado y uno activo. Archivo previsto: `docs/entrega/assets/manual/general/27-historial-prestamos-admin.png`.
+
+### GEN-06 — Instalar Progreso en el celular o la computadora
+
+**Rol:** Administrador, supervisor y cobrador.  
+**Objetivo:** Abrir Progreso desde un ícono en la pantalla de inicio, a pantalla completa y sin la barra del navegador.  
+**Prerrequisitos:** Abrir la dirección web oficial de Progreso en Chrome (Android o computadora) o en Safari (iPhone o iPad). La aplicación instalada necesita conexión a Internet, igual que en el navegador.
+
+**Android (Chrome):**
+
+1. Abra Progreso en Chrome.
+2. Toque **Instalar** en el aviso que aparece en la parte inferior. Si no aparece, abra el menú **⋮** y elija **Instalar aplicación** (en algunas versiones, **Agregar a la pantalla principal** y luego **Instalar**).
+3. Confirme. El ícono **Progreso** aparece en la pantalla de inicio y en el listado de aplicaciones.
+
+**iPhone o iPad (Safari):**
+
+1. Abra Progreso en Safari.
+2. Toque el botón **Compartir** (cuadrado con una flecha hacia arriba).
+3. Elija **Agregar a pantalla de inicio**. Si aparece la opción **Abrir como app web**, déjela activada.
+4. Toque **Agregar**.
+5. Abra Progreso desde el nuevo ícono e **inicie sesión otra vez**: la aplicación instalada no comparte la sesión de Safari.
+
+**Computadora (Chrome o Edge):** use el ícono de instalación de la barra de direcciones o la opción **Instalar** del menú del navegador.
+
+**Resultado esperado:** Progreso se abre desde su ícono, a pantalla completa, y muestra la misma información que en el navegador. No hay que actualizarla: cada vez que se abre carga la versión más reciente.
+
+**Problemas frecuentes:**
+
+| Situación | Acción recomendada |
+|---|---|
+| No aparece la opción para instalar | Verifique que abrió la dirección oficial de Progreso en Chrome (Android) o Safari (iPhone). En Android, si no aparece el aviso, use el menú **⋮** |
+| En iPhone, la aplicación pide iniciar sesión al abrirla | Es lo esperado la primera vez: el iPhone guarda la sesión de la aplicación por separado de Safari. Ingrese su DNI y PIN |
+| Cerró sesión en Safari, pero la aplicación instalada sigue abierta | En iPhone son sesiones distintas. Cierre sesión también dentro de la aplicación instalada, sobre todo antes de prestar o cambiar de equipo |
+| Sin conexión, la aplicación no abre o muestra un error | Progreso instalado necesita Internet. Recupere la conexión y vuelva a abrirla |
+| Quiere quitar la aplicación | Mantenga presionado el ícono y elija **Desinstalar** (Android) o **Eliminar app** (iPhone). No se borra ningún dato del sistema |
+
+> **CAPTURA 28 — Instalar Progreso en Android.** Capturar en 360 × 800 el menú de Chrome con la opción Instalar aplicación y, en una segunda imagen, el ícono Progreso en la pantalla de inicio. Archivo previsto: `docs/entrega/assets/manual/general/28-instalar-android.png`.
+
+> **CAPTURA 29 — Instalar Progreso en iPhone.** Capturar en 393 × 852 el menú Compartir de Safari con la opción Agregar a pantalla de inicio. Archivo previsto: `docs/entrega/assets/manual/general/29-instalar-iphone.png`.
 
 ---
 
@@ -622,7 +662,7 @@ El supervisor comparte las pantallas operativas de administración, pero **no cr
 
 ## 8. Notificaciones y actualización de información
 
-La campana informa nuevas solicitudes para administradores y supervisores, y respuestas para cobradores. Al volver a CobranzaPro desde otra pestaña o aplicación, el sistema reconcilia la información visible. Si una operación no aparece de inmediato:
+La campana informa nuevas solicitudes para administradores y supervisores, y respuestas para cobradores. Al volver a Progreso desde otra pestaña o aplicación, el sistema reconcilia la información visible. Si una operación no aparece de inmediato:
 
 1. espere unos segundos;
 2. vuelva a abrir la campana;
@@ -699,6 +739,7 @@ Indique fecha y hora, rol, módulo, acción realizada, mensaje exacto y una capt
 - **Fotografías de identificación o del cliente:** no forman parte del flujo operativo actual.
 - **Consulta automática de identidad:** no existe integración activa con fuentes externas.
 - **Exportación TXT:** el Control diario ofrece CSV, Excel y PDF; TXT no está disponible.
+- **Uso sin conexión:** Progreso instalado en el celular necesita Internet igual que en el navegador; todavía no guarda la cartera para consultarla sin señal.
 
 ---
 
@@ -804,6 +845,8 @@ Todas las capturas deben usar datos ficticios, ocultar PIN y evitar nombres o do
 | 25 | Administrador | Estado de cuenta en el detalle del préstamo | 1440 × 900 | `docs/entrega/assets/manual/general/25-estado-cuenta-admin.png` |
 | 26 | Cobrador | Estado de cuenta y menú de compartir del dispositivo | 360 × 800 | `docs/entrega/assets/manual/general/26-estado-cuenta-cobrador-mobile.png` |
 | 27 | Administrador | Historial de préstamos del cliente | 1440 × 900 | `docs/entrega/assets/manual/general/27-historial-prestamos-admin.png` |
+| 28 | General | Menú de Chrome con Instalar aplicación e ícono en la pantalla de inicio | 360 × 800 | `docs/entrega/assets/manual/general/28-instalar-android.png` |
+| 29 | General | Menú Compartir de Safari con Agregar a pantalla de inicio | 393 × 852 | `docs/entrega/assets/manual/general/29-instalar-iphone.png` |
 
 ### Criterios de aceptación de las capturas
 

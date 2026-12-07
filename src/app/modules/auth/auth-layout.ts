@@ -9,12 +9,12 @@ import { RouterOutlet } from '@angular/router';
       <!-- PC: panel de marca (siempre navy) -->
       <section
         class="relative hidden overflow-hidden bg-[#0b1220] px-8 py-6 lg:flex lg:w-1/2 lg:flex-col xl:px-12 xl:py-8"
-        aria-label="Presentación de CobranzaPro"
+        aria-label="Presentación de Progreso"
       >
         <div class="relative z-10 shrink-0">
           <img
             src="/cobranzapro-quipu-horizontal-oscuro.svg"
-            alt="CobranzaPro"
+            alt="Progreso"
             class="mb-10 h-10 w-auto xl:mb-14 xl:h-12"
           />
           <p class="max-w-xl text-4xl font-bold leading-[1.1] tracking-tight text-white xl:text-5xl">
@@ -66,7 +66,7 @@ import { RouterOutlet } from '@angular/router';
         <div class="relative z-10 mx-auto mt-48 mb-8 w-full max-w-[420px] lg:mt-auto lg:mb-auto lg:px-0">
           <img
             src="/cobranzapro-quipu-horizontal-oscuro.svg"
-            alt="CobranzaPro"
+            alt="Progreso"
             class="mb-8 h-10 w-auto lg:hidden"
           />
 

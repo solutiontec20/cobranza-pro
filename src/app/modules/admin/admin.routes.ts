@@ -30,7 +30,7 @@ export const ADMIN_ROUTES: Routes = [
   { path: '', redirectTo: 'dashboard', pathMatch: 'full' },
   {
     path: 'sin-acceso',
-    title: 'Sin acceso | CobranzaPro',
+    title: 'Sin acceso | Progreso',
     loadComponent: () => import('./access-denied/access-denied'),
   },
   {
@@ -45,7 +45,7 @@ export const ADMIN_ROUTES: Routes = [
   },
   {
     path: 'analiticas',
-    title: 'Analíticas | CobranzaPro',
+    title: 'Analíticas | Progreso',
     canMatch: [permissionCanMatch],
     data: { permission: 'analytics.view' },
     loadComponent: () => import('./analytics/analytics'),
@@ -69,12 +69,12 @@ export const ADMIN_ROUTES: Routes = [
     children: [
       {
         path: '',
-        title: 'Préstamos | CobranzaPro',
+        title: 'Préstamos | Progreso',
         loadComponent: () => import('./loans/loans'),
       },
       {
         path: ':loanId',
-        title: 'Detalle del préstamo | CobranzaPro',
+        title: 'Detalle del préstamo | Progreso',
         loadComponent: () => import('./loans/loan-detail/loan-detail'),
       },
     ],
@@ -91,7 +91,7 @@ export const ADMIN_ROUTES: Routes = [
   },
   {
     path: 'control-diario',
-    title: 'Control diario | CobranzaPro',
+    title: 'Control diario | Progreso',
     canMatch: [permissionCanMatch],
     data: { permission: 'daily_control.view' },
     loadComponent: () => import('./daily-control/daily-control'),
@@ -103,7 +103,7 @@ export const ADMIN_ROUTES: Routes = [
   },
   {
     path: 'cierre-caja',
-    title: 'Cierre de caja | CobranzaPro',
+    title: 'Cierre de caja | Progreso',
     canMatch: [permissionCanMatch],
     data: { permission: 'cash_closure.view' },
     loadComponent: () => import('./cash-closure/cash-closure'),
@@ -114,14 +114,14 @@ export const ADMIN_ROUTES: Routes = [
   },
   {
     path: 'solicitudes',
-    title: 'Solicitudes de corrección | CobranzaPro',
+    title: 'Solicitudes de corrección | Progreso',
     canMatch: [permissionCanMatch],
     data: { permission: 'correction_requests.view' },
     loadComponent: () => import('./correction-requests/correction-requests'),
   },
   {
     path: 'roles',
-    title: 'Roles y permisos | CobranzaPro',
+    title: 'Roles y permisos | Progreso',
     canMatch: [permissionCanMatch],
     data: { permission: 'roles.view' },
     loadComponent: () => import('./access-control/access-control'),

@@ -42,7 +42,7 @@ export const routes: Routes = [
       {
         path: 'cambiar-pin',
         loadComponent: () => import('./modules/auth/change-pin/change-pin'),
-        title: 'Cambiar PIN | CobranzaPro',
+        title: 'Cambiar PIN | Progreso',
       },
       // Collector routes
       {

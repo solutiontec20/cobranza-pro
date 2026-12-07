@@ -24,13 +24,13 @@ import { AuthService } from '../modules/auth/auth.service';
           <img
             class="cp-logo-light"
             src="/cobranzapro-quipu-horizontal-claro.svg"
-            alt="CobranzaPro"
+            alt="Progreso"
           />
 
           <img
             class="cp-logo-dark"
             src="/cobranzapro-quipu-horizontal-oscuro.svg"
-            alt="CobranzaPro"
+            alt="Progreso"
           />
 
         </div>
@@ -40,13 +40,13 @@ import { AuthService } from '../modules/auth/auth.service';
           <img
             class="cp-logo-light"
             src="/cobranzapro-quipu-compacto-claro.svg"
-            alt="CobranzaPro"
+            alt="Progreso"
           />
 
           <img
             class="cp-logo-dark"
             src="/cobranzapro-quipu-compacto-oscuro.svg"
-            alt="CobranzaPro"
+            alt="Progreso"
           />
 
         </div>

@@ -1,11 +1,11 @@
-# CobranzaPro — Plan y evidencias de pruebas UAT
+# Progreso — Plan y evidencias de pruebas UAT
 
 **Validación funcional por usuarios del negocio**
 
 | Campo editable | Información |
 |---|---|
 | Organización cliente | ______________________________ |
-| Proyecto | CobranzaPro |
+| Proyecto | Progreso |
 | Versión del sistema | ______________________________ |
 | Commit evaluado | ______________________________ |
 | Ambiente UAT | ______________________________ |
@@ -40,7 +40,7 @@
 
 ## 2. Propósito y forma de uso
 
-Este documento guía la **prueba de aceptación de usuario (UAT)** de CobranzaPro. Su objetivo es que representantes del negocio confirmen, con datos ficticios y en un ambiente no productivo, que los flujos entregados permiten operar cobranzas, préstamos, correcciones y cierres conforme a las reglas acordadas.
+Este documento guía la **prueba de aceptación de usuario (UAT)** de Progreso. Su objetivo es que representantes del negocio confirmen, con datos ficticios y en un ambiente no productivo, que los flujos entregados permiten operar cobranzas, préstamos, correcciones y cierres conforme a las reglas acordadas.
 
 ### 2.1 Ruta rápida de ejecución
 
@@ -150,7 +150,7 @@ Una observación sobre estos elementos se registra como solicitud de evolución,
 
 ### 5.1 Participantes
 
-| Rol UAT | Nombre | Rol en CobranzaPro | Contacto |
+| Rol UAT | Nombre | Rol en Progreso | Contacto |
 |---|---|---|---|
 | Líder UAT | __________________ | __________________ | __________________ |
 | Usuario clave 1 | __________________ | Administrador | __________________ |
@@ -367,7 +367,7 @@ Los códigos de requisito son referencias internas de este plan y no sustituyen 
 1. Intentar acceso antes de las 07:00.
 2. Repetir desde las 07:00.
 3. Mantener o reabrir una sesión antes de las 20:00.
-4. Volver a CobranzaPro después de las 20:00.
+4. Volver a Progreso después de las 20:00.
 5. Confirmar que DAT-ADM y DAT-SUP siguen accediendo fuera de esa ventana.
 
 **Resultado esperado:** el cobrador opera únicamente desde las 07:00 inclusive hasta antes de las 20:00; al vencer la ventana pierde el acceso. Administrador y supervisor no quedan restringidos.

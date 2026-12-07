@@ -11,12 +11,12 @@ Objetivo: que administradores, supervisores y cobradores entreguen al deudor su 
 
    El texto actual no cambia: `loan-statement.spec.ts` debe pasar sin modificar ninguna aserción.
 3. **S3 — PDF.** A4 vertical, generado con `jspdf` y `jspdf-autotable`, que ya están en el proyecto, importados de forma dinámica como en `DailyControlExportService`.
-   - Contenido: encabezado (CobranzaPro, "Estado de cuenta del préstamo", fecha y hora de emisión en Lima), cliente, préstamo y resumen.
+   - Contenido: encabezado blanco con el logo de Progreso (quipu y nombre) a la izquierda, "Estado de cuenta del préstamo" y la fecha y hora de emisión en Lima a la derecha, y una línea azul debajo (L12); luego cliente, préstamo y resumen.
    - Tabla de cronograma: N.°, Vencimiento, Monto, Pagado, Saldo, Estado. Pasa a la página siguiente sola y repite el encabezado de la tabla.
    - Tabla de pagos: N.°, Fecha y hora, Monto, Medio.
    - Pie: "Página X de Y".
    - Archivo: `estado-de-cuenta_<DNI>_<fecha>.pdf`.
-4. **S4 — Imagen.** PNG de 1080 px de ancho, dibujado con la API Canvas 2D del navegador, sin dependencias nuevas. Usa siempre el tema claro, aunque la app esté en modo oscuro, y tiene las mismas secciones que el PDF.
+4. **S4 — Imagen.** PNG de 1080 px de ancho, dibujado con la API Canvas 2D del navegador, sin dependencias nuevas. Usa siempre el tema claro, aunque la app esté en modo oscuro, y tiene las mismas secciones que el PDF, incluido el mismo encabezado blanco con el logo (L12).
    - Si el préstamo tiene hasta 40 cuotas, la imagen muestra el cronograma completo. Eso cubre todos los préstamos activos de DEV (L3).
    - Con más de 40 cuotas, se aplica la propuesta D2.
    - El alto nunca supera los 15.000 px, por el límite de área de canvas de Safari en iOS (L4).
@@ -140,3 +140,4 @@ Riesgo: ninguno de los ítems de alto riesgo. No toca datos guardados, autentica
   - `pnpm build`: OK; persisten las advertencias de presupuesto que ya existían.
   - Prettier sin diferencias en los archivos del cambio.
   - `AGENTS.md` no se actualizó porque otra sesión lo está editando.
+- **L12 — 2026-12-06 (usuario y cambio de S3/S4):** "aqui cuando descargamos la imagen y el PDF no deberia ir el logo y asi como mas profesional ?". Antes, ninguno llevaba logo: el PDF tenía el título en azul y "Progreso - Emitido…" como texto, y la imagen una franja azul. Entre "fondo blanco con línea azul" y "mantener la franja azul con el logo en blanco", el usuario eligió el fondo blanco. Implementación: `core/calculations/brand-mark.ts` (`quipuMark`) describe el isotipo claro de `public/cobranzapro-quipu-isotipo-claro.svg` como rectángulos y círculos; el PDF los dibuja con `roundedRect`/`rect`/`circle` de jsPDF y la imagen con nuevas operaciones `circle` y `rect` con radio, con fallback a esquinas rectas si el navegador no tiene `roundRect`, como Safari anterior a la 16. Ventajas: no carga el SVG, no hace pedidos de red, el PDF queda vectorial y el bundle no cambia. A la izquierda el logo y "Progreso"; a la derecha el título y "Emitido …" ("Progreso" ya no se repite en esa línea); debajo, una línea azul. El resto del contenido no cambia. RED observado: la imagen no compilaba porque no existía la operación `circle`; el PDF no contenía `(Progreso) Tj`. GREEN: tests nuevos en `loan-statement-image-layout.spec.ts` (4 nudos en el encabezado, "Progreso", título y fecha alineados a la derecha, sin franja de ancho completo) y en `loan-statement-pdf.spec.ts` (texto "Progreso" y rellenos de los nudos `0.15 0.39 0.92 rg` y `0.02 0.59 0.41 rg`; jsPDF escribe los rellenos con dos decimales). Verificación: `pnpm test:ci` 51 archivos, 448 tests; `pnpm build` OK; e2e `loan-statement.spec.ts` 2/2; vista previa del PDF (pdf.js) y de la imagen (canvas nativo) revisada visualmente.

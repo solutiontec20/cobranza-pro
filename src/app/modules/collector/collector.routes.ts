@@ -24,32 +24,32 @@ export const COLLECTOR_ROUTES: Routes = [
       {
         path: '',
         loadComponent: () => import('./dashboard/dashboard'),
-        title: 'Cobranza de hoy | CobranzaPro',
+        title: 'Cobranza de hoy | Progreso',
       },
       {
         path: 'clientes',
         loadComponent: () => import('./clients/clients'),
-        title: 'Mis Clientes | CobranzaPro',
+        title: 'Mis Clientes | Progreso',
       },
       {
         path: 'cliente/:id',
         loadComponent: () => import('./client-detail/client-detail'),
-        title: 'Detalle de Cliente | CobranzaPro',
+        title: 'Detalle de Cliente | Progreso',
       },
       {
         path: 'cliente/:id/prestamo/:loanId',
         loadComponent: () => import('./client-detail/client-detail'),
-        title: 'Préstamo anterior | CobranzaPro',
+        title: 'Préstamo anterior | Progreso',
       },
       {
         path: 'cierre-caja',
         loadComponent: () => import('./cash-closure/cash-closure'),
-        title: 'Cierre de caja | CobranzaPro',
+        title: 'Cierre de caja | Progreso',
       },
       {
         path: ':id',
         loadComponent: () => import('./client-detail/client-detail'),
-        title: 'Detalle de Cliente | CobranzaPro',
+        title: 'Detalle de Cliente | Progreso',
       },
     ],
   },

@@ -1,7 +1,7 @@
 # Especificación técnica del módulo de Roles y Permisos
 
 > **Estado:** Primera versión implementada y verificada (ver §19); queda abierta una limitación de lectura documentada
-> **Aplicación:** CobranzaPro  
+> **Aplicación:** Progreso  
 > **Modelo recomendado:** RBAC híbrido en PostgreSQL/Supabase  
 > **Usuarios iniciales:** Administradores y supervisores
 
@@ -27,7 +27,7 @@ seguirán siendo la autoridad final de seguridad.
 
 Sí existen herramientas de autorización, pero no todas resuelven correctamente este proyecto.
 
-| Alternativa | Ventajas | Desventajas para CobranzaPro | Decisión |
+| Alternativa | Ventajas | Desventajas para Progreso | Decisión |
 |---|---|---|---|
 | PostgreSQL + Supabase RLS/RPC | Sin infraestructura adicional, integrado con la base, transaccional y compatible con el plan actual | Requiere diseñar y probar el catálogo de permisos | **Recomendado** |
 | Supabase Custom Claims | Patrón oficial para RBAC y RLS; evita algunas consultas | Los permisos en el JWT pueden quedar desactualizados hasta renovar la sesión | Evaluar después, no en la primera versión |
@@ -420,7 +420,7 @@ src/app/
 ```ts
 {
   path: 'roles',
-  title: 'Roles y permisos | CobranzaPro',
+  title: 'Roles y permisos | Progreso',
   canMatch: [permissionCanMatch],
   data: { permission: 'roles.view' },
   loadComponent: () => import('./access-control/access-control'),
