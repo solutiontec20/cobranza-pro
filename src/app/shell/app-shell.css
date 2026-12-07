@@ -1,4 +1,4 @@
-/* CobranzaPro: solo tema y estados que Tailwind no resuelve bien. */
+/* Progreso: solo tema y estados que Tailwind no resuelve bien. */
 .app-shell {
   --cp-sidebar-width: 260px;
   --cp-sidebar-collapsed: 76px;

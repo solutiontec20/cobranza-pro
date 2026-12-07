@@ -44,7 +44,7 @@ export class DailyControlExportService {
   ): Promise<void> {
     const { Workbook } = await import('exceljs');
     const workbook = new Workbook();
-    workbook.creator = 'CobranzaPro';
+    workbook.creator = 'Progreso';
     workbook.created = new Date();
 
     const worksheet = workbook.addWorksheet('Control diario', {
@@ -53,7 +53,7 @@ export class DailyControlExportService {
     });
 
     worksheet.mergeCells('A1:O1');
-    worksheet.getCell('A1').value = 'CobranzaPro - Control diario';
+    worksheet.getCell('A1').value = 'Progreso - Control diario';
     worksheet.getCell('A1').font = { bold: true, size: 18, color: { argb: 'FF1D4ED8' } };
     worksheet.getCell('A2').value = 'Fecha de corte';
     worksheet.getCell('B2').value = parseDateValue(report.filters.businessDate);
@@ -160,7 +160,7 @@ export class DailyControlExportService {
 
     document.setTextColor(29, 78, 216);
     document.setFontSize(17);
-    document.text('CobranzaPro - Control diario', 40, 38);
+    document.text('Progreso - Control diario', 40, 38);
     document.setTextColor(71, 85, 105);
     document.setFontSize(9);
     document.text(`Fecha de corte: ${formatEsDate(report.filters.businessDate, 'long')}`, 40, 56);

@@ -69,13 +69,13 @@ import { Topbar } from './topbar/topbar';
             <img
               class="app-brand-horizontal app-brand-light h-[46px] w-[191px] max-w-full object-contain object-left"
               src="/cobranzapro-quipu-horizontal-claro.svg"
-              alt="CobranzaPro"
+              alt="Progreso"
             />
 
             <img
               class="app-brand-horizontal app-brand-dark h-[46px] w-[191px] max-w-full object-contain object-left"
               src="/cobranzapro-quipu-horizontal-oscuro.svg"
-              alt="CobranzaPro"
+              alt="Progreso"
             />
 
             <img
@@ -107,7 +107,7 @@ import { Topbar } from './topbar/topbar';
         <!-- NAVEGACIÓN -->
         <nav
           class="app-sidebar-scroll min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-[11px] py-[18px]"
-          aria-label="Secciones de CobranzaPro"
+          aria-label="Secciones de Progreso"
         >
 
           @if (authService.mustChangePin()) {

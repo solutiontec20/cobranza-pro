@@ -863,7 +863,7 @@ where id = '00000000-0000-0000-0000-000000000013';
 do $$
 begin
   raise notice '============================================================';
-  raise notice 'CobranzaPro local seed loaded.';
+  raise notice 'Progreso local seed loaded.';
   raise notice 'Test logins (DNI / PIN 123456):';
   raise notice '  admin        10000001';
   raise notice '  supervisor   10000002';

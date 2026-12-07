@@ -19,7 +19,7 @@ import { AUTH_REPOSITORY } from './core/repositories/auth.repository';
 import { SupabaseAuthRepository } from './core/adapters/supabase-auth.repository';
 import { SessionRouteReuseStrategy } from './core/routing/session-route-reuse-strategy';
 
-const CobranzaProPreset = definePreset(Aura, {
+const ProgresoPreset = definePreset(Aura, {
   semantic: {
     primary: {
       50: '{blue.50}',
@@ -101,7 +101,7 @@ export const appConfig: ApplicationConfig = {
       ripple: true,
       translation: es,
       theme: {
-        preset: CobranzaProPreset,
+        preset: ProgresoPreset,
         options: {
           darkModeSelector: '.app-dark',
           cssLayer: {

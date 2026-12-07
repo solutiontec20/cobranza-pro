@@ -1,7 +1,7 @@
 # Especificación técnica: PWA y operación sin conexión para cobradores
 
-**Proyecto:** CobranzaPro  
-**Estado:** propuesta técnica  
+**Proyecto:** Progreso  
+**Estado:** propuesta técnica; la Fase 1a (instalación sin Service Worker) se implementó el 6 de diciembre de 2026  
 **Fecha:** 22 de noviembre de 2026  
 **Alcance principal:** instalación desde Chrome y continuidad operativa de cobradores ante cortes de Internet
 
@@ -32,12 +32,15 @@ La PWA se construye una sola vez para toda la aplicación. No conviene mantener 
 aplicación exclusiva para cobradores. Lo que se restringe por rol es la **funcionalidad
 offline y los datos persistidos**, no la instalación del shell de Angular.
 
+**Actualización del 6 de diciembre de 2026:** la instalación se separó del cacheo. Progreso ya
+es instalable sin Service Worker (Fase 1a, sección 7.0); abrir sin red queda para la Fase 1b.
+
 ## 2. Conclusión de viabilidad
 
 | Capacidad | Viabilidad | Complejidad | Recomendación |
 |---|---|---:|---|
-| Instalar desde Chrome | Alta | Baja | Implementar. |
-| Abrir la interfaz sin Internet | Alta | Baja | Implementar con Angular Service Worker. |
+| Instalar desde Chrome o Safari | Alta | Baja | Implementado sin Service Worker (Fase 1a, sección 7.0). |
+| Abrir la interfaz sin Internet | Alta | Baja | Pendiente: Angular Service Worker (Fase 1b). |
 | Ver la última cartera descargada | Alta | Media | Implementar solo para cobradores. |
 | Registrar un cobro offline | Alta, con restricciones | Alta | Segunda etapa. |
 | Sincronizar cobros automáticamente | Alta | Alta | Usar idempotencia en PostgreSQL. |
@@ -47,14 +50,16 @@ offline y los datos persistidos**, no la instalación del shell de Angular.
 
 ## 3. Estado actual verificado
 
-El proyecto todavía no tiene soporte PWA:
+Desde el 6 de diciembre de 2026 el proyecto es instalable (Fase 1a), pero no funciona sin
+conexión:
 
+- existe `public/manifest.webmanifest`, enlazado desde `src/index.html`;
+- existen iconos PNG en `public/icons/`: `any` y `maskable` de 192 y 512 píxeles, y
+  `apple-touch-icon.png` de 180 píxeles;
+- `src/index.html` declara `apple-touch-icon` y `apple-mobile-web-app-title` para iPhone;
 - no existe `@angular/service-worker` en `package.json`;
 - `angular.json` no configura `serviceWorker`;
 - no existe `ngsw-config.json`;
-- no existe `manifest.webmanifest`;
-- `src/index.html` no enlaza un manifiesto;
-- solo existe `public/favicon.svg`, sin iconos PWA de 192 y 512 píxeles;
 - no existe manejo explícito de `online`/`offline` ni almacenamiento IndexedDB.
 
 La cartera del cobrador se obtiene actualmente mediante el RPC
@@ -161,7 +166,40 @@ personal después del logout y devolver saldos obsoletos sin control del dominio
 
 ## 7. Instalación PWA con Angular 22
 
-Angular proporciona el schematic oficial:
+### 7.0 Fase 1a implementada: instalación sin Service Worker
+
+Chrome ya no exige un Service Worker para instalar una aplicación web. Alcanza con HTTPS y un
+manifiesto con `name` o `short_name`, iconos de 192 y 512 píxeles, `start_url` y `display`
+`standalone`, `fullscreen` o `minimal-ui`
+([web.dev: criterios de instalación](https://web.dev/articles/install-criteria)).
+
+Por eso la instalación se separó del modo offline. Mientras se asume que el cobrador tiene
+conexión, Progreso se instala **sin Service Worker**:
+
+- cada apertura carga la última versión desplegada, sin riesgo de que un dispositivo quede
+  con una versión anterior después de un despliegue;
+- sin conexión, la aplicación instalada no abre; es el mismo comportamiento que en el
+  navegador;
+- la sesión de Supabase y la seguridad no cambian; PostgreSQL y RLS siguen decidiendo.
+
+Particularidades de iPhone y iPad:
+
+- Safari no emite `beforeinstallprompt`. La instalación se hace desde **Compartir →
+  Agregar a pantalla de inicio**. Desde iOS 26, todo sitio agregado se abre como aplicación
+  web salvo que el usuario desactive **Abrir como app web**.
+- La aplicación instalada tiene un almacenamiento separado del de Safari. Solo las cookies se
+  copian al instalarla, y la sesión de Supabase vive en `localStorage`, por lo que el usuario
+  debe iniciar sesión otra vez dentro de la aplicación. Cerrar sesión en Safari no cierra la
+  sesión de la aplicación instalada
+  ([OpenPWA: aislamiento del almacenamiento en iOS](https://openpwa.net/reference/storage/home-screen-storage-isolation/)).
+
+La prueba `e2e/pwa/installable.spec.ts` pide a Chrome su diagnóstico de instalación
+(`Page.getInstallabilityErrors`) y comprueba el icono de iPhone. Usa el Chromium completo
+(`channel: 'chromium'`): el *headless shell* que Playwright usa por defecto no incluye el
+verificador de instalación y siempre responde sin errores, incluso sin manifiesto.
+
+El schematic oficial de Angular corresponde a la **Fase 1b**, cuando se necesite abrir la
+aplicación sin red:
 
 ```powershell
 pnpm exec ng add @angular/pwa@22.2.3 --project cobranza-pro --skip-confirmation
@@ -179,37 +217,51 @@ Angular instalados. El schematic realiza normalmente estos cambios:
 - enlaza el manifiesto desde `src/index.html`.
 
 Los archivos generados deben revisarse; el schematic es un punto de partida, no una
-configuración final de seguridad.
+configuración final de seguridad. En la Fase 1b debe conservarse el manifiesto y los iconos
+existentes en lugar de los que genere el schematic.
 
-### 7.1 Manifiesto requerido
+### 7.1 Manifiesto implementado
 
 ```json
 {
   "id": "/",
-  "name": "CobranzaPro",
-  "short_name": "CobranzaPro",
+  "name": "Progreso",
+  "short_name": "Progreso",
+  "description": "Gestión de clientes, préstamos, cobros y cierres de caja.",
   "lang": "es-PE",
+  "dir": "ltr",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
   "theme_color": "#121212",
-  "background_color": "#121212",
+  "background_color": "#0B1220",
   "icons": [
-    {
-      "src": "icons/icon-192x192.png",
-      "sizes": "192x192",
-      "type": "image/png",
-      "purpose": "any maskable"
-    },
-    {
-      "src": "icons/icon-512x512.png",
-      "sizes": "512x512",
-      "type": "image/png",
-      "purpose": "any maskable"
-    }
+    { "src": "icons/icon-192x192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512x512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-maskable-192x192.png", "sizes": "192x192", "type": "image/png", "purpose": "maskable" },
+    { "src": "icons/icon-maskable-512x512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
   ]
 }
 ```
+
+- `start_url` es `/`: la ruta redirige al login y `publicGuard` lleva a cada rol a su
+  pantalla, así que una sola entrada sirve para administradores, supervisores y cobradores.
+- `theme_color` coincide con `<meta name="theme-color">`, que manda mientras la página está
+  abierta. `background_color` es el fondo oscuro de la aplicación (`--cp-app-bg`), para que
+  la pantalla de arranque no cambie de color al cargar.
+- Los iconos `any` y `maskable` son archivos distintos. Un único icono `any maskable` queda
+  demasiado chico como `any` o se recorta como `maskable`.
+
+Los iconos se generaron a partir de los SVG de la marca, renderizados con el Chromium de
+Playwright:
+
+| Archivo | Fuente | Composición |
+|---|---|---|
+| `icon-192x192.png`, `icon-512x512.png` | `cobranzapro-favicon.svg` | El favicon tal cual: cuadrado redondeado `#0B1220`, esquinas transparentes. |
+| `icon-maskable-*.png` | `cobranzapro-quipu-compacto-oscuro.svg` | Fondo `#0B1220` a sangre; quipu centrado al 64 % del lado, dentro de la zona segura (círculo del 80 %). |
+| `apple-touch-icon.png` (180 px) | `cobranzapro-quipu-compacto-oscuro.svg` | Fondo `#0B1220` a sangre, sin esquinas; quipu al 78 %, igual que el favicon. iOS redondea las esquinas. |
+
+Si cambia la marca, deben regenerarse los cinco archivos con esas proporciones.
 
 La instalación siempre requiere consentimiento controlado por el navegador. La aplicación
 puede ofrecer un botón “Instalar aplicación”, pero no puede instalarse silenciosamente.
@@ -223,6 +275,19 @@ puede ofrecer un botón “Instalar aplicación”, pero no puede instalarse sil
 - el fallback SPA no debe ocultar errores de archivos PWA inexistentes.
 - los archivos de control del Service Worker no deben quedar retenidos por una caché CDN
   incompatible con las actualizaciones de Angular.
+
+Verificación de la Fase 1a con `wrangler dev` local sobre el build de producción
+(6 de diciembre de 2026):
+
+- `/manifest.webmanifest` se sirve como `application/manifest+json`;
+- los iconos se sirven como `image/png`;
+- un archivo inexistente, por ejemplo `/icons/no-existe.png`, responde **200 con
+  `index.html`**: el fallback SPA oculta la falta de un icono. Por eso la prueba E2E revisa
+  el diagnóstico de Chrome y el `content-type` del icono de iPhone, no solo el estado HTTP.
+
+El `wrangler` local (4.149) solo admite fechas de compatibilidad hasta 2026-10-13 y
+`wrangler.jsonc` declara 2026-10-18. Para verificar localmente se usó
+`--compatibility-date 2026-10-13`, sin cambiar la configuración.
 
 ## 8. Configuración de caché Angular
 
@@ -549,7 +614,14 @@ El botón de instalación debe mostrarse únicamente cuando el navegador permita
 Chrome no ofrece el evento correspondiente, se puede mostrar una guía breve “Menú de Chrome
 → Instalar aplicación”.
 
+La Fase 1a no agregó un botón propio: Chrome ofrece su aviso y su menú, y en iPhone se instala
+desde Compartir. Los pasos para el usuario están en el procedimiento **GEN-06** del manual
+(`docs/entrega/02_MANUAL_DE_USUARIO.md`). El botón queda como mejora opcional.
+
 ## 17. Actualizaciones de la PWA
+
+Sin Service Worker (Fase 1a), cada apertura carga la última versión desplegada y no hay
+nada que actualizar en el dispositivo. Esta sección aplica a la Fase 1b.
 
 Angular puede descargar una nueva versión en segundo plano mediante `SwUpdate`.
 
@@ -644,15 +716,25 @@ debe realizarse además en un Samsung S21 o dispositivo equivalente con Chrome r
 
 **Salida:** reglas de negocio cerradas antes de modificar pagos.
 
-### Fase 1 — PWA instalable
+### Fase 1a — PWA instalable sin Service Worker (implementada el 6 de diciembre de 2026)
+
+- manifest, iconos `any`, `maskable` y de iPhone, y etiquetas en `src/index.html`;
+- prueba E2E del diagnóstico de instalación de Chrome y del icono de iPhone;
+- verificación local del hosting de Cloudflare;
+- procedimiento GEN-06 en el manual de usuario.
+
+**Salida:** Progreso instalable desde Chrome (Android y computadora) y desde Safari (iPhone).
+Falta probarlo en un Android y un iPhone reales sobre HTTPS.
+
+### Fase 1b — Service Worker (solo cuando se necesite abrir sin red)
 
 - agregar `@angular/service-worker`;
-- configurar manifest, iconos y `ngsw-config.json`;
+- configurar `ngsw-config.json`, conservando el manifiesto y los iconos de la Fase 1a;
 - integrar `SwUpdate`;
 - verificar Cloudflare y HTTPS;
-- agregar pruebas de instalación y recarga offline del shell.
+- agregar pruebas de recarga offline del shell.
 
-**Salida:** CobranzaPro instalable desde Chrome.
+**Salida:** el shell de Progreso abre sin conexión después de una visita online.
 
 ### Fase 2 — cartera offline de solo lectura
 
@@ -686,12 +768,14 @@ debe realizarse además en un Samsung S21 o dispositivo equivalente con Chrome r
 
 ### PWA
 
-- [ ] Chrome ofrece instalar CobranzaPro.
-- [ ] La aplicación instalada abre en modo `standalone`.
-- [ ] El shell carga sin red después de una visita online.
-- [ ] Los chunks necesarios del cobrador están disponibles offline.
-- [ ] Una actualización no destruye datos locales pendientes.
-- [ ] Cloudflare sirve correctamente manifest, `ngsw-worker.js` y `ngsw.json`.
+- [x] Chrome considera instalable a Progreso (diagnóstico sin errores en `e2e/pwa/installable.spec.ts`).
+- [ ] Chrome ofrece instalar Progreso en un Android real.
+- [ ] La aplicación instalada abre en modo `standalone` en Android y iPhone reales.
+- [ ] El shell carga sin red después de una visita online (Fase 1b).
+- [ ] Los chunks necesarios del cobrador están disponibles offline (Fase 1b).
+- [ ] Una actualización no destruye datos locales pendientes (Fase 1b).
+- [x] Cloudflare sirve correctamente el manifiesto y los iconos (verificado con `wrangler dev` local).
+- [ ] Cloudflare sirve correctamente `ngsw-worker.js` y `ngsw.json` (Fase 1b).
 
 ### Datos offline
 
@@ -723,6 +807,9 @@ debe realizarse además en un Samsung S21 o dispositivo equivalente con Chrome r
 | Background Sync no disponible | Operaciones no enviadas | Sincronizar al abrir, volver online y manualmente. |
 | Corte después de las 20:00 | Pago no contabilizable | Flujo `requires_review`. |
 | Caché de API autenticada | Datos obsoletos o cruzados | No cachear Supabase con `dataGroups`. |
+| Aplicación instalada en iPhone sin sesión | El usuario cree que perdió el acceso | Almacenamiento separado de Safari; documentado en GEN-06: iniciar sesión dentro de la aplicación. |
+| Sesión abierta en la aplicación de iPhone tras cerrar en Safari | Acceso desde un equipo prestado | Cerrar sesión dentro de la aplicación instalada; documentado en GEN-06. |
+| Icono o manifiesto faltante oculto por el fallback SPA | Instalación rota sin error visible | `e2e/pwa/installable.spec.ts` con el Chromium completo. |
 
 ## 23. Fuera de alcance inicial
 
@@ -743,7 +830,7 @@ pero atraviesan zonas con conectividad inestable.
 Debe evitarse el error de intentar hacer toda la aplicación offline desde el inicio. La
 estrategia proporcional es:
 
-1. instalar CobranzaPro como PWA;
+1. instalar Progreso como PWA;
 2. ofrecer cartera offline de solo lectura;
 3. observar el uso real;
 4. habilitar cobros offline únicamente después de cerrar idempotencia, horario, caja y
@@ -757,6 +844,8 @@ Esta secuencia entrega valor temprano sin comprometer la integridad financiera.
 - [Angular: Service worker configuration](https://angular.dev/ecosystem/service-workers/config)
 - [Angular: Communicating with the service worker](https://angular.dev/ecosystem/service-workers/communications)
 - [Chrome: requisitos del Web App Manifest](https://developer.chrome.com/docs/lighthouse/pwa/installable-manifest)
+- [web.dev: criterios de instalación](https://web.dev/articles/install-criteria)
+- [OpenPWA: aislamiento del almacenamiento de aplicaciones web en iOS](https://openpwa.net/reference/storage/home-screen-storage-isolation/)
 - [Chrome DevTools: depuración de PWA](https://developer.chrome.com/docs/devtools/progressive-web-apps)
 - [web.dev: almacenamiento offline](https://web.dev/learn/pwa/offline-data)
 - [web.dev: actualización de datos PWA](https://web.dev/learn/pwa/update)
