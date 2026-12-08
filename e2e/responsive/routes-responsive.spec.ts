@@ -43,7 +43,7 @@ const adminRoutes: readonly ResponsiveSmokeRoute[] = [
   { name: 'cobradores', path: '/admin/cobradores', heading: 'Cobradores' },
   { name: 'control diario', path: '/admin/control-diario', heading: 'Control diario' },
   { name: 'cierre de caja', path: '/admin/cierre-caja', heading: 'Cierre de caja' },
-  { name: 'auditoría', path: '/admin/auditoria', text: 'En construcción' },
+  { name: 'auditoría', path: '/admin/auditoria', heading: 'Auditoría' },
 ];
 
 const collectorRoutes: readonly ResponsiveSmokeRoute[] = [

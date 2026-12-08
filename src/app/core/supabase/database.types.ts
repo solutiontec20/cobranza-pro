@@ -1108,6 +1108,47 @@ export type Database = {
           operating_expenses: number;
         }[];
       };
+      admin_list_audit_actors: {
+        Args: Record<PropertyKey, never>;
+        Returns: {
+          active: boolean;
+          full_name: string;
+          id: string;
+          role: Database['public']['Enums']['app_role'];
+        }[];
+      };
+      admin_list_audit_events: {
+        Args: {
+          p_actor_id?: string;
+          p_category?: string;
+          p_customer_search?: string;
+          p_end: string;
+          p_limit?: number;
+          p_offset?: number;
+          p_start: string;
+        };
+        Returns: {
+          action: string;
+          actor_id: string;
+          actor_name: string;
+          actor_role: Database['public']['Enums']['app_role'];
+          affected_rows: number;
+          amount: number;
+          category: string;
+          changes: Json;
+          customer_document: string;
+          customer_id: string;
+          customer_name: string;
+          entity_id: string;
+          entity_type: string;
+          event_id: string;
+          loan_id: string;
+          occurred_at: string;
+          reason: string;
+          subject_name: string;
+          total_count: number;
+        }[];
+      };
       admin_list_collectors: {
         Args: Record<PropertyKey, never>;
         Returns: {

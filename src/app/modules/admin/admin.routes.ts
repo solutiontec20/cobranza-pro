@@ -1,6 +1,7 @@
 import { Routes } from '@angular/router';
 import { SupabaseAdminDashboardRepository } from '../../core/adapters/supabase-admin-dashboard.repository';
 import { SupabaseAnalyticsRepository } from '../../core/adapters/supabase-analytics.repository';
+import { SupabaseAuditRepository } from '../../core/adapters/supabase-audit.repository';
 import { SupabaseCashClosureRepository } from '../../core/adapters/supabase-cash-closure.repository';
 import { SupabaseClientRepository } from '../../core/adapters/supabase-client.repository';
 import { SupabaseCollectorRepository } from '../../core/adapters/supabase-collector.repository';
@@ -10,6 +11,7 @@ import { SupabaseAccessControlRepository } from '../../core/adapters/supabase-ac
 import { permissionCanMatch } from '../auth/auth.guard';
 import { ADMIN_DASHBOARD_REPOSITORY } from '../../core/repositories/admin-dashboard.repository';
 import { ANALYTICS_REPOSITORY } from '../../core/repositories/analytics.repository';
+import { AUDIT_REPOSITORY } from '../../core/repositories/audit.repository';
 import { CASH_CLOSURE_REPOSITORY } from '../../core/repositories/cash-closure.repository';
 import { CLIENT_REPOSITORY } from '../../core/repositories/client.repository';
 import { COLLECTOR_REPOSITORY } from '../../core/repositories/collector.repository';
@@ -18,6 +20,7 @@ import { LOAN_REPOSITORY } from '../../core/repositories/loan.repository';
 import { ACCESS_CONTROL_REPOSITORY } from '../../core/repositories/access-control.repository';
 import { AdminDashboardStore } from './dashboard/admin-dashboard.store';
 import { AnalyticsStore } from './analytics/analytics.store';
+import { AuditStore } from './audit/audit.store';
 import { CashClosureStore } from './cash-closure/cash-closure.store';
 import { ClientsStore } from './clients/clients.store';
 import { CollectorsStore } from './collectors/collectors.store';
@@ -132,8 +135,10 @@ export const ADMIN_ROUTES: Routes = [
   },
   {
     path: 'auditoria',
+    title: 'Auditoría | Progreso',
     canMatch: [permissionCanMatch],
     data: { permission: 'audit.view' },
     loadComponent: () => import('./audit/audit'),
+    providers: [AuditStore, { provide: AUDIT_REPOSITORY, useClass: SupabaseAuditRepository }],
   },
 ];
