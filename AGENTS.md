@@ -130,7 +130,7 @@ src/app/
     adapters/        Supabase implementations of the repository interfaces (SupabaseXRepository)
     repositories/     Repository interfaces + InjectionToken per feature (XRepository, X_REPOSITORY)
     models/           Plain TS interfaces/types per domain (client, collector, collector-portfolio, loan, cash-closure, admin-dashboard, profile, daily-control, correction-request) plus reason-code option lists (`correction-reason.model.ts`, `void-reason.model.ts`)
-    calculations/     Pure, DI-free business calculations shared across modules: loan-calculations.ts, loan-payment-calculations.ts, cash-closure-calculations.ts, loan-detail-filtering.ts, money.ts (`roundMoney`), date-time.ts (America/Lima date helpers), text.ts. `modules/admin/loans/loan-calculations.ts` is only a re-export shim of these.
+    calculations/     Pure, DI-free business calculations shared across modules: loan-calculations.ts, loan-payment-calculations.ts, cash-closure-calculations.ts, loan-detail-filtering.ts, money.ts (`roundMoney`), date-time.ts (America/Lima date helpers), text.ts (search normalization, see "Search inputs"). `modules/admin/loans/loan-calculations.ts` is only a re-export shim of these.
     supabase/         Supabase client factory (SUPABASE token) + generated database.types.ts
     errors/           AppError + GlobalErrorHandler
     services/         Cross-cutting app-wide services (layout, theme, toast)
@@ -268,7 +268,19 @@ Collectors cannot edit or void loans/payments directly. They file a persisted re
 ### Audited reason codes (`core/models/correction-reason.model.ts`, `void-reason.model.ts`)
 
 Auditable "reason for change" inputs use predefined reason codes instead of free text only: `LoanEditReasonCode` (`'amount_error' | 'rate_error' | 'installment_count_error' | 'other'`) with `LOAN_EDIT_REASON_OPTIONS` (`{ label, value }[]` for `p-select`) and a pure `resolveLoanEditReason(code, customReason)` that returns the label for predefined codes or the trimmed custom text for `'other'` (empty/whitespace-only resolves to `null`, which the caller must treat as invalid). `CorrectionRejectionReasonCode`/`resolveCorrectionRejectionReason` and `PAYMENT_VOID_REASON_OPTIONS`/`LOAN_VOID_REASON_OPTIONS`/`resolveVoidReason` follow the same shape (each has a `.spec.ts`). `modules/admin/loans/loan-edit-reasons.ts` just re-exports the loan-edit pieces. Reuse this pattern for any new auditable reason input.
- 
+
+### Search inputs (`core/calculations/text.ts` + `private` search helpers)
+
+Every search ignores case, accents and extra spaces, and finds several words in any order. A row matches when ONE of its searched fields contains EVERY word of the query. `%` and `_` are literal, and a blank query shows everything. Task record: `odd/tasks/search-normalization.md`.
+
+- **Same normalization on both sides:** NFD, remove U+0300–U+036F, lowercase, collapse whitespace (the set JavaScript's `\s` matches) and trim, so "Núñez" becomes "nunez". `normalizeSearchText` and `private.normalize_search_text` must change together.
+- **Client filters** call `toSearchWords(query)` once per filter pass, inside the `computed`, and `matchesSearchWords(fields, words)` per row. Never compare raw `toLowerCase()` strings.
+- **Server searches** (`admin_list_clients_page`, `admin_list_loans_page`, `admin_list_audit_events`, migration `20261208043457_search_normalization.sql`) compute `private.search_word_patterns(p_search)` once per call and filter with `private.matches_search_words(field, patterns)`. DNI predicates stay as they were: clients and loans match a DNI that contains the digits, audit one that starts with them. A new server search reuses these helpers.
+- **`private.normalize_search_text` and `private.matches_search_words` have no `SET search_path`, on purpose.** They use a SQL-standard body with `pg_catalog.`-qualified calls, whose names are resolved when the function is created, so the planner can inline them. With `SET search_path`, a 5,000-row search was about 5× slower.
+  - The Security Advisor lists both as "Function Search Path Mutable". That warning is expected: do not "fix" it.
+  - `search_normalization_test.sql` fails if they stop being inlined.
+- **No index or extension at the current volume.** Revisit above ~20,000 customers or ~100 ms per search, with a stored normalized column and a `pg_trgm` GIN index. PrimeNG `p-select [filter]` already ignores accents and case. 
+
 ## Supabase and Database
 
 - All schema changes must be versioned as Supabase migrations.
