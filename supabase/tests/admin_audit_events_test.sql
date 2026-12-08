@@ -10,7 +10,7 @@ select set_config(
 set local timezone to 'America/Lima';
 create extension if not exists pgtap with schema extensions;
 
-select plan(35);
+select plan(41);
 
 insert into auth.users (id, email) values
   ('ad000000-0000-0000-0000-000000000001', 'audit.admin@test.local'),
@@ -37,6 +37,13 @@ values
     'ad100000-0000-0000-0000-000000000002', '93720002', 'Audit Other Client',
     'ad000000-0000-0000-0000-000000000005', 'ad000000-0000-0000-0000-000000000001', true
   );
+
+-- A client with accents for the normalized name search.
+insert into public.customers (id, document_number, full_name, collector_id, created_by, active)
+values (
+  'ad100000-0000-0000-0000-000000000003', '93720003', 'Núñez Güimac, Ángel José',
+  'ad000000-0000-0000-0000-000000000004', 'ad000000-0000-0000-0000-000000000001', true
+);
 
 insert into public.loans (
   id, customer_id, principal_amount, interest_rate_percent, total_amount, disbursed_amount,
@@ -249,6 +256,53 @@ select is(
    from public.admin_list_audit_events(current_date - 1, current_date + 1, null, null, 'fixture CLIENT', 200, 0)),
   '93720001',
   'The client search matches the name regardless of case'
+);
+
+select is(
+  (select string_agg(distinct customer_document, ',')
+   from public.admin_list_audit_events(current_date - 1, current_date + 1, null, null, 'guimac', 200, 0)),
+  '93720003',
+  'An accent-free lowercase query finds an accented client name'
+);
+
+select is(
+  (select string_agg(distinct customer_document, ',')
+   from public.admin_list_audit_events(current_date - 1, current_date + 1, null, null, 'jose GUIMAC', 200, 0)),
+  '93720003',
+  'Client name words match in any order'
+);
+
+select is(
+  (select string_agg(distinct customer_document, ',')
+   from public.admin_list_audit_events(
+     current_date - 1, current_date + 1, null, null, '  ángel    guimac  ', 200, 0)),
+  '93720003',
+  'Extra spaces in the client search are ignored'
+);
+
+select is(
+  (select count(*)::int
+   from public.admin_list_audit_events(current_date - 1, current_date + 1, null, null, '%', 200, 0)),
+  0,
+  'A typed % is literal and does not list every event'
+);
+
+select is(
+  (select max(total_count)
+   from public.admin_list_audit_events(current_date - 1, current_date + 1, null, null, E' \t\u00a0 ', 1, 0)),
+  (select max(total_count)
+   from public.admin_list_audit_events(current_date - 1, current_date + 1, null, null, null, 1, 0)),
+  'A whitespace-only client search shows every event, like an empty one'
+);
+
+select is(
+  (select string_agg(distinct customer_document, ',' order by customer_document)
+   from public.admin_list_audit_events(current_date - 1, current_date + 1, null, null, '9372000', 200, 0))
+  || ' | ' ||
+  (select count(*)::text
+   from public.admin_list_audit_events(current_date - 1, current_date + 1, null, null, '3720001', 200, 0)),
+  '93720001,93720002,93720003 | 0',
+  'The DNI search still matches documents that start with the digits, not ones that contain them'
 );
 
 select is(

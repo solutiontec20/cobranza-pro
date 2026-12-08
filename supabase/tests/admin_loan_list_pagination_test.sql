@@ -2,7 +2,7 @@ begin;
 
 create extension if not exists pgtap with schema extensions;
 
-select plan(10);
+select plan(18);
 
 insert into auth.users (id, email)
 values
@@ -131,6 +131,94 @@ select is(
   ),
   1::bigint,
   'Search is case- and accent-insensitive'
+);
+
+select is(
+  (
+    select count(*)
+    from public.admin_list_loans_page(
+      0, 10, 'angel', null, 'a1000000-0000-0000-0000-000000000001', null
+    )
+  ),
+  3::bigint,
+  'An accent-free lowercase query finds an accented collector name'
+);
+
+select is(
+  (
+    select string_agg(client_dni, ',' order by client_dni)
+    from public.admin_list_loans_page(
+      0, 10, 'customer álvaro', null, 'a1000000-0000-0000-0000-000000000001', null
+    )
+  ),
+  '72000001',
+  'Client name words match in any order'
+);
+
+select is(
+  (
+    select count(*)
+    from public.admin_list_loans_page(
+      0, 10, 'collector route', null, 'a1000000-0000-0000-0000-000000000001', null
+    )
+  ),
+  3::bigint,
+  'Collector name words match in any order'
+);
+
+select is(
+  (
+    select count(*)
+    from public.admin_list_loans_page(
+      0, 10, 'alvaro route', null, 'a1000000-0000-0000-0000-000000000001', null
+    )
+  ),
+  0::bigint,
+  'Every word must be in the same field: client and collector words do not combine'
+);
+
+select is(
+  (
+    select string_agg(client_dni, ',' order by client_dni)
+    from public.admin_list_loans_page(
+      0, 10, '  second    page  ', null, 'a1000000-0000-0000-0000-000000000001', null
+    )
+  ),
+  '72000002',
+  'Extra spaces in the query are ignored'
+);
+
+select is(
+  (
+    select count(*)
+    from public.admin_list_loans_page(
+      0, 10, '%', null, 'a1000000-0000-0000-0000-000000000001', null
+    )
+  ),
+  0::bigint,
+  'A typed % is literal and does not list every loan'
+);
+
+select is(
+  (
+    select count(*)
+    from public.admin_list_loans_page(
+      0, 10, 'page_customer', null, 'a1000000-0000-0000-0000-000000000001', null
+    )
+  ),
+  0::bigint,
+  'A typed _ is literal, not a one-character wildcard'
+);
+
+select is(
+  (
+    select string_agg(client_dni, ',' order by client_dni)
+    from public.admin_list_loans_page(
+      0, 10, '2000002', null, 'a1000000-0000-0000-0000-000000000001', null
+    )
+  ),
+  '72000002',
+  'A DNI query still matches the DNIs that contain it'
 );
 
 select is(

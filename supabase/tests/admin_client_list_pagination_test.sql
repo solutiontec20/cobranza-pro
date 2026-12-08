@@ -2,7 +2,7 @@ begin;
 
 create extension if not exists pgtap with schema extensions;
 
-select plan(11);
+select plan(17);
 
 insert into auth.users (id, email)
 values
@@ -147,6 +147,72 @@ select is(
   ),
   1::bigint,
   'Name search is applied on the server'
+);
+
+select is(
+  (
+    select string_agg(document_number, ',' order by document_number)
+    from public.admin_list_clients_page(
+      0, 10, 'alvaro', 'b1000000-0000-0000-0000-000000000001'
+    )
+  ),
+  '74000001',
+  'An accent-free lowercase query finds an accented name'
+);
+
+select is(
+  (
+    select string_agg(document_number, ',' order by document_number)
+    from public.admin_list_clients_page(
+      0, 10, 'PAGE álvaro', 'b1000000-0000-0000-0000-000000000001'
+    )
+  ),
+  '74000001',
+  'Name words match in any order'
+);
+
+select is(
+  (
+    select string_agg(document_number, ',' order by document_number)
+    from public.admin_list_clients_page(
+      0, 10, '  second    client  ', 'b1000000-0000-0000-0000-000000000001'
+    )
+  ),
+  '74000002',
+  'Extra spaces in the query are ignored'
+);
+
+select is(
+  (
+    select max(total_count)
+    from public.admin_list_clients_page(
+      0, 10, '%', 'b1000000-0000-0000-0000-000000000001'
+    )
+  ),
+  0::bigint,
+  'A typed % is literal and does not list every client'
+);
+
+select is(
+  (
+    select max(total_count)
+    from public.admin_list_clients_page(
+      0, 10, 'client_page', 'b1000000-0000-0000-0000-000000000001'
+    )
+  ),
+  0::bigint,
+  'A typed _ is literal, not a one-character wildcard'
+);
+
+select is(
+  (
+    select string_agg(document_number, ',' order by document_number)
+    from public.admin_list_clients_page(
+      0, 10, '4000002', 'b1000000-0000-0000-0000-000000000001'
+    )
+  ),
+  '74000002',
+  'A digits-only query still matches the DNIs that contain it'
 );
 
 set local request.jwt.claim.sub = 'b1000000-0000-0000-0000-000000000003';
