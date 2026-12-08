@@ -131,6 +131,12 @@ describe('CollectionDashboardStore', () => {
     expect(store.filteredClients()[0].id).toBe('customer-1');
   });
 
+  it('finds a client by several accent-free words in any order', async () => {
+    await store.load();
+    store.setQuery('perez juan');
+    expect(store.filteredClients().map((client) => client.id)).toEqual(['customer-1']);
+  });
+
   it('creates a client and reloads the portfolio', async () => {
     repository.createClient.mockResolvedValue({
       customerId: 'customer-4',

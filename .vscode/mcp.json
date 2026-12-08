@@ -3,6 +3,10 @@
     "supabase-dev": {
       "type": "http",
       "url": "https://mcp.supabase.com/mcp?project_ref=idwbhwfyfvyaqsefvlnc&read_only=true&features=database,debugging,development,docs,functions"
+    },
+    "supabase-prod": {
+      "type": "http",
+      "url": "https://mcp.supabase.com/mcp?project_ref=ejjcfvxlmwrdukthjxbd&read_only=true&features=database,debugging,development,docs,functions"
     }
   }
 }

@@ -1,0 +1,431 @@
+<div class="mx-auto flex w-full max-w-7xl flex-col gap-5">
+  <header class="flex flex-col gap-1">
+    <h1 class="text-2xl font-bold text-color sm:text-3xl">Auditoría</h1>
+    <p class="max-w-3xl text-sm text-muted-color">
+      Todo lo que se registra o cambia: quién lo hizo, cuándo y por qué. Fechas y horas de Lima.
+    </p>
+  </header>
+
+  <section
+    class="flex flex-col gap-4 rounded-2xl border border-surface bg-surface-0 p-4 shadow-sm dark:bg-surface-900 sm:p-5"
+    aria-labelledby="audit-filters-title"
+  >
+    <h2 id="audit-filters-title" class="sr-only">Filtros</h2>
+
+    <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <label class="flex min-w-0 flex-col gap-2 text-sm font-medium text-color">
+        Desde
+        <input
+          pInputText
+          type="date"
+          class="w-full"
+          [value]="store.start()"
+          [max]="store.end()"
+          (change)="changeStart($event)"
+        />
+      </label>
+      <label class="flex min-w-0 flex-col gap-2 text-sm font-medium text-color">
+        Hasta
+        <input
+          pInputText
+          type="date"
+          class="w-full"
+          [value]="store.end()"
+          [min]="store.start()"
+          (change)="changeEnd($event)"
+        />
+      </label>
+      <div class="flex min-w-0 flex-col gap-2">
+        <span id="audit-category-label" class="text-sm font-medium text-color">Categoría</span>
+        <p-select
+          [options]="categoryOptions"
+          optionLabel="label"
+          optionValue="value"
+          [ngModel]="store.category()"
+          (ngModelChange)="store.setCategory($event)"
+          ariaLabelledBy="audit-category-label"
+          appendTo="body"
+          styleClass="w-full"
+        />
+      </div>
+      <div class="flex min-w-0 flex-col gap-2">
+        <span id="audit-actor-label" class="text-sm font-medium text-color">Usuario</span>
+        <p-select
+          [options]="actorOptions()"
+          optionLabel="label"
+          optionValue="value"
+          [ngModel]="store.actorId()"
+          (ngModelChange)="store.setActor($event)"
+          [filter]="true"
+          filterPlaceholder="Buscar usuario"
+          ariaLabelledBy="audit-actor-label"
+          appendTo="body"
+          styleClass="w-full"
+        />
+        @if (store.actorsError(); as actorsError) {
+          <small class="text-xs text-muted-color">{{ actorsError }}</small>
+        }
+      </div>
+    </div>
+
+    <form
+      class="flex flex-col gap-3 sm:flex-row sm:items-end"
+      role="search"
+      aria-label="Buscar por cliente"
+      (submit)="searchCustomer(); $event.preventDefault()"
+    >
+      <label class="flex min-w-0 flex-1 flex-col gap-2 text-sm font-medium text-color">
+        Cliente
+        <span class="relative block min-w-0">
+          <i
+            class="pi pi-search absolute left-3 top-1/2 -translate-y-1/2 text-muted-color"
+            aria-hidden="true"
+          ></i>
+          <input
+            pInputText
+            type="search"
+            class="w-full pl-10"
+            placeholder="DNI o nombre"
+            maxlength="100"
+            autocomplete="off"
+            [value]="customerDraft()"
+            (input)="updateCustomerDraft($event)"
+          />
+        </span>
+      </label>
+      <div class="flex gap-2">
+        <button pButton type="submit" class="flex-1 sm:flex-none">
+          <i class="pi pi-search" aria-hidden="true"></i>
+          Buscar
+        </button>
+        <button
+          pButton
+          type="button"
+          severity="secondary"
+          variant="outlined"
+          class="flex-1 sm:flex-none"
+          (click)="clearFilters()"
+        >
+          <i class="pi pi-filter-slash" aria-hidden="true"></i>
+          Limpiar filtros
+        </button>
+      </div>
+    </form>
+
+    @if (store.rangeError(); as rangeError) {
+      <p-message severity="warn" styleClass="w-full" role="alert">{{ rangeError }}</p-message>
+    }
+  </section>
+
+  @if (store.error(); as error) {
+    <p-message severity="error" styleClass="w-full" role="alert">
+      <span class="flex flex-wrap items-center gap-3">
+        {{ error }}
+        <button
+          pButton
+          type="button"
+          severity="secondary"
+          variant="outlined"
+          size="small"
+          (click)="store.retry()"
+        >
+          <i class="pi pi-refresh" aria-hidden="true"></i>
+          Reintentar
+        </button>
+      </span>
+    </p-message>
+  } @else {
+    <section
+      class="flex flex-col gap-3"
+      aria-labelledby="audit-results-title"
+      [attr.aria-busy]="store.loading()"
+    >
+      <div class="flex flex-wrap items-baseline justify-between gap-2">
+        <h2
+          id="audit-results-title"
+          #resultsHeading
+          tabindex="-1"
+          class="text-lg font-semibold text-color outline-none"
+        >
+          Eventos
+        </h2>
+        <p class="text-sm text-muted-color" aria-live="polite">{{ resultSummary() }}</p>
+      </div>
+
+      @if (store.loading()) {
+        <div class="flex flex-col gap-3" aria-hidden="true">
+          @for (row of loadingRows; track row) {
+            <p-skeleton height="5.5rem" borderRadius="0.75rem" />
+          }
+        </div>
+      } @else if (rows().length === 0) {
+        <div
+          class="rounded-xl border border-dashed border-surface bg-surface-0 px-6 py-12 text-center dark:bg-surface-900"
+        >
+          <i class="pi pi-history mb-3 text-3xl text-muted-color" aria-hidden="true"></i>
+          <p class="font-semibold text-color">No hay eventos para los filtros seleccionados.</p>
+          <p class="mt-1 text-sm text-muted-color">
+            Pruebe con otro rango de fechas o quite algún filtro.
+          </p>
+        </div>
+      } @else {
+        <ul class="flex flex-col gap-3 lg:hidden">
+          @for (row of rows(); track row.event.id) {
+            <li
+              class="rounded-xl border border-surface bg-surface-0 p-4 shadow-sm dark:bg-surface-900"
+            >
+              <div class="flex items-start justify-between gap-3">
+                <div class="min-w-0">
+                  <h3 class="wrap-anywhere font-semibold text-color">{{ row.action }}</h3>
+                  <p class="text-xs text-muted-color">{{ row.category }}</p>
+                </div>
+                @if (row.event.amount !== null) {
+                  <p class="shrink-0 text-sm font-semibold text-color">
+                    {{ row.event.amount | penCurrency }}
+                  </p>
+                }
+              </div>
+              <dl class="mt-3 grid gap-2 text-sm">
+                <div class="grid grid-cols-[6.5rem_minmax(0,1fr)] gap-2">
+                  <dt class="text-muted-color">Fecha y hora</dt>
+                  <dd class="text-color">{{ row.occurredAt }}</dd>
+                </div>
+                <div class="grid grid-cols-[6.5rem_minmax(0,1fr)] gap-2">
+                  <dt class="text-muted-color">Usuario</dt>
+                  <dd class="wrap-anywhere text-color">
+                    {{ row.actor }}
+                    @if (row.actorRole) {
+                      <span class="text-muted-color">· {{ row.actorRole }}</span>
+                    }
+                  </dd>
+                </div>
+                <div class="grid grid-cols-[6.5rem_minmax(0,1fr)] gap-2">
+                  <dt class="text-muted-color">Sobre</dt>
+                  <dd class="wrap-anywhere text-color">{{ row.subject }}</dd>
+                </div>
+                <div class="grid grid-cols-[6.5rem_minmax(0,1fr)] gap-2">
+                  <dt class="text-muted-color">Motivo</dt>
+                  <dd class="wrap-anywhere text-color">{{ row.reason }}</dd>
+                </div>
+              </dl>
+              <button
+                #cardDetailButton
+                pButton
+                type="button"
+                severity="secondary"
+                variant="outlined"
+                class="mt-3 w-full"
+                aria-haspopup="dialog"
+                [attr.aria-label]="row.detailLabel"
+                (click)="openDetail(row, cardDetailButton)"
+              >
+                <i class="pi pi-eye" aria-hidden="true"></i>
+                Ver detalle
+              </button>
+            </li>
+          }
+        </ul>
+
+        <div
+          class="hidden overflow-hidden rounded-xl border border-surface bg-surface-0 shadow-sm dark:bg-surface-900 lg:block"
+        >
+          <p-table [value]="rows()" styleClass="p-datatable-sm">
+            <ng-template #header>
+              <tr>
+                <th scope="col">Fecha y hora</th>
+                <th scope="col">Usuario</th>
+                <th scope="col">Acción</th>
+                <th scope="col">Sobre</th>
+                <th scope="col" class="text-right">Monto</th>
+                <th scope="col">Motivo</th>
+                <th scope="col"><span class="sr-only">Detalle</span></th>
+              </tr>
+            </ng-template>
+            <ng-template #body let-row>
+              <tr>
+                <td class="whitespace-nowrap align-top">{{ row.occurredAt }}</td>
+                <td class="align-top">
+                  <span class="wrap-anywhere font-medium">{{ row.actor }}</span>
+                  @if (row.actorRole) {
+                    <br /><small class="text-muted-color">{{ row.actorRole }}</small>
+                  }
+                </td>
+                <td class="align-top">
+                  <span class="font-medium">{{ row.action }}</span
+                  ><br />
+                  <small class="text-muted-color">{{ row.category }}</small>
+                </td>
+                <td class="wrap-anywhere max-w-64 align-top">{{ row.subject }}</td>
+                <td class="whitespace-nowrap text-right align-top">
+                  @if (row.event.amount !== null) {
+                    {{ row.event.amount | penCurrency }}
+                  } @else {
+                    —
+                  }
+                </td>
+                <td class="wrap-anywhere max-w-72 align-top">{{ row.reason }}</td>
+                <td class="whitespace-nowrap text-right align-top">
+                  <button
+                    #tableDetailButton
+                    pButton
+                    type="button"
+                    severity="secondary"
+                    variant="text"
+                    size="small"
+                    aria-haspopup="dialog"
+                    [attr.aria-label]="row.detailLabel"
+                    (click)="openDetail(row, tableDetailButton)"
+                  >
+                    Ver detalle
+                  </button>
+                </td>
+              </tr>
+            </ng-template>
+          </p-table>
+        </div>
+      }
+
+      @if (store.total() > store.pageSize) {
+        <p-paginator
+          [first]="pageFirst()"
+          [rows]="store.pageSize"
+          [totalRecords]="store.total()"
+          [showCurrentPageReport]="true"
+          currentPageReportTemplate="{first}–{last} de {totalRecords} eventos"
+          (onPageChange)="changePage($event)"
+        />
+      }
+    </section>
+  }
+</div>
+
+<p-dialog
+  header="Detalle del evento"
+  [modal]="true"
+  [visible]="detailVisible()"
+  (visibleChange)="detailVisible.set($event)"
+  [focusOnShow]="false"
+  (onShow)="focusDetailHeading()"
+  (onHide)="restoreFocus()"
+  [draggable]="false"
+  [dismissableMask]="true"
+  [breakpoints]="{ '640px': '100vw' }"
+  styleClass="w-[calc(100vw-1.5rem)] max-w-3xl"
+>
+  @if (selected(); as row) {
+    <div class="flex flex-col gap-5">
+      <div>
+        <h3
+          #detailHeading
+          tabindex="-1"
+          class="wrap-anywhere text-lg font-semibold text-color outline-none"
+        >
+          {{ row.action }}
+        </h3>
+        <p class="text-sm text-muted-color">{{ row.category }}</p>
+      </div>
+
+      <dl class="grid grid-cols-1 gap-3 text-sm sm:grid-cols-2">
+        <div>
+          <dt class="text-muted-color">Fecha y hora</dt>
+          <dd class="text-color">{{ row.occurredAt }}</dd>
+        </div>
+        <div>
+          <dt class="text-muted-color">Usuario</dt>
+          <dd class="wrap-anywhere text-color">
+            {{ row.actor }}
+            @if (row.actorRole) {
+              <span class="text-muted-color">· {{ row.actorRole }}</span>
+            }
+          </dd>
+        </div>
+        <div>
+          <dt class="text-muted-color">Sobre</dt>
+          <dd class="wrap-anywhere text-color">{{ row.subject }}</dd>
+        </div>
+        <div>
+          <dt class="text-muted-color">Monto</dt>
+          <dd class="text-color">
+            @if (row.event.amount !== null) {
+              {{ row.event.amount | penCurrency }}
+            } @else {
+              —
+            }
+          </dd>
+        </div>
+        @if (selectedAffectedRows(); as affectedRows) {
+          <div>
+            <dt class="text-muted-color">Registros afectados</dt>
+            <dd class="text-color">{{ affectedRows }}</dd>
+          </div>
+        }
+        <div class="sm:col-span-2">
+          <dt class="text-muted-color">Motivo</dt>
+          <dd class="wrap-anywhere text-color">{{ row.reason }}</dd>
+        </div>
+      </dl>
+
+      <section class="flex flex-col gap-3" aria-labelledby="audit-changes-title">
+        <h4 id="audit-changes-title" class="text-base font-semibold text-color">Cambios</h4>
+        @if (selectedChanges().length === 0) {
+          <p class="text-sm text-muted-color">Este evento no registra cambios campo por campo.</p>
+        } @else {
+          <ul class="flex flex-col gap-2 sm:hidden">
+            @for (change of selectedChanges(); track $index) {
+              <li class="rounded-lg border border-surface p-3 text-sm">
+                <p class="font-semibold text-color">{{ change.field }}</p>
+                <dl class="mt-2 grid grid-cols-[4.5rem_minmax(0,1fr)] gap-x-2 gap-y-1">
+                  <dt class="text-muted-color">Antes</dt>
+                  <dd class="wrap-anywhere text-color">{{ change.before }}</dd>
+                  <dt class="text-muted-color">Después</dt>
+                  <dd class="wrap-anywhere text-color">{{ change.after }}</dd>
+                </dl>
+              </li>
+            }
+          </ul>
+          <div class="hidden overflow-x-auto rounded-lg border border-surface sm:block">
+            <table class="w-full border-collapse text-left text-sm">
+              <caption class="sr-only">
+                Valor anterior y nuevo de cada campo
+              </caption>
+              <thead class="bg-surface-50 dark:bg-surface-800">
+                <tr>
+                  <th scope="col" class="px-3 py-2 font-semibold text-color">Campo</th>
+                  <th scope="col" class="px-3 py-2 font-semibold text-color">Antes</th>
+                  <th scope="col" class="px-3 py-2 font-semibold text-color">Después</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (change of selectedChanges(); track $index) {
+                  <tr class="border-t border-surface">
+                    <th scope="row" class="px-3 py-2 align-top font-medium text-color">
+                      {{ change.field }}
+                    </th>
+                    <td class="wrap-anywhere px-3 py-2 align-top text-color">
+                      {{ change.before }}
+                    </td>
+                    <td class="wrap-anywhere px-3 py-2 align-top text-color">{{ change.after }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        }
+      </section>
+
+      @if (row.event.loanId && access.can('loans.view')) {
+        <a
+          pButton
+          [routerLink]="['/admin/prestamos', row.event.loanId]"
+          severity="secondary"
+          variant="outlined"
+          class="w-full sm:w-fit"
+          (click)="detailVisible.set(false)"
+        >
+          <i class="pi pi-wallet" aria-hidden="true"></i>
+          Ver préstamo
+        </a>
+      }
+    </div>
+  }
+</p-dialog>

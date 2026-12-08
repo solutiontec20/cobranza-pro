@@ -2,7 +2,10 @@
   class="mx-auto flex w-full max-w-6xl flex-col gap-4 p-3 pb-10 sm:gap-6 sm:p-6"
   aria-labelledby="loan-detail-title"
 >
-  <nav aria-label="Navegación del préstamo">
+  <nav
+    aria-label="Navegación del préstamo"
+    class="flex flex-wrap items-center justify-between gap-2"
+  >
     <a
       routerLink="/admin/prestamos"
       class="inline-flex min-h-10 items-center gap-2 rounded-md px-2 py-2 font-semibold text-primary outline-none hover:bg-primary/10 focus-visible:ring-2 focus-visible:ring-primary"
@@ -10,6 +13,19 @@
       <i class="pi pi-arrow-left" aria-hidden="true"></i>
       Volver a préstamos
     </a>
+    @if (access.can('audit.view')) {
+      @if (detail(); as loaded) {
+        <a
+          routerLink="/admin/auditoria"
+          [queryParams]="{ cliente: loaded.client.dni }"
+          class="inline-flex min-h-10 items-center gap-2 rounded-md px-2 py-2 font-semibold text-primary outline-none hover:bg-primary/10 focus-visible:ring-2 focus-visible:ring-primary"
+          [attr.aria-label]="'Ver historial de auditoría de ' + loaded.client.fullName"
+        >
+          <i class="pi pi-history" aria-hidden="true"></i>
+          Ver historial
+        </a>
+      }
+    }
   </nav>
 
   @if (store.error()) {

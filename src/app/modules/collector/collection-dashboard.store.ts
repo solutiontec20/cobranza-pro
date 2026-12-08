@@ -1,7 +1,7 @@
 import { computed, inject, Injectable, signal } from '@angular/core';
 import { AppError } from '../../core/errors/app-error';
 import { currentLimaDate } from '../../core/calculations/date-time';
-import { normalizeSearchText } from '../../core/calculations/text';
+import { matchesSearchWords, toSearchWords } from '../../core/calculations/text';
 import {
   CollectorPortfolioEntry,
   CreateCollectorClientInput,
@@ -56,12 +56,12 @@ export class CollectionDashboardStore {
   });
 
   readonly filteredClients = computed(() => {
-    const query = normalizeSearchText(this.query());
+    const words = toSearchWords(this.query());
     const filter = this.activeFilter();
     const order = this.sortOrder();
 
     return [...this.clients()]
-      .filter((client) => this.matchesQuery(client, query))
+      .filter((client) => matchesSearchWords([client.fullName, client.dni, client.phone], words))
       .filter((client) => this.matchesFilter(client, filter))
       .sort((left, right) => this.compare(left, right, order));
   });
@@ -190,13 +190,6 @@ export class CollectionDashboardStore {
     if (entry.overdueDays > 5) return 'defaulted';
     if (entry.overdueDays > 0) return 'warning';
     return 'current';
-  }
-
-  private matchesQuery(client: CollectionClient, query: string) {
-    if (!query) return true;
-    return [client.fullName, client.dni, client.phone]
-      .map(normalizeSearchText)
-      .some((value) => value.includes(query));
   }
 
   private matchesFilter(client: CollectionClient, filter: CollectionFilter) {

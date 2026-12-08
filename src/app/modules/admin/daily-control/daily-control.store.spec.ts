@@ -64,6 +64,24 @@ describe('DailyControlStore', () => {
     expect(repository.getReport).not.toHaveBeenCalled();
   });
 
+  it('finds a row by several accent-free words in any order', async () => {
+    const otherRow = {
+      ...report.rows[0],
+      loanId: 'loan-2',
+      clientId: 'client-2',
+      clientDni: '41234567',
+      clientName: 'Lucía Rojas',
+    };
+    const twoRowReport = { ...report, rows: [...report.rows, otherRow] };
+    repository.getReport.mockResolvedValue(twoRowReport);
+    TestBed.tick();
+    await vi.waitFor(() => expect(store.report()).toEqual(twoRowReport));
+
+    store.query.set('lopez maria');
+
+    expect(store.visibleReport()?.rows.map((row) => row.loanId)).toEqual(['loan-1']);
+  });
+
   it('reactively passes filter changes to the repository', async () => {
     await waitForReport();
     repository.getReport.mockClear();
