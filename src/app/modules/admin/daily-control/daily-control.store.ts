@@ -1,7 +1,7 @@
 import { computed, inject, Injectable, resource, signal } from '@angular/core';
 import { currentLimaDate } from '../../../core/calculations/date-time';
 import { roundMoney } from '../../../core/calculations/money';
-import { normalizeSearchText } from '../../../core/calculations/text';
+import { matchesSearchWords, toSearchWords } from '../../../core/calculations/text';
 import { AppError } from '../../../core/errors/app-error';
 import {
   DailyControlFilters,
@@ -43,13 +43,11 @@ export class DailyControlStore {
     const report = this.report();
     if (!report) return null;
 
-    const query = normalizeSearchText(this.query());
-    if (!query) return report;
+    const words = toSearchWords(this.query());
+    if (!words.length) return report;
 
     const rows = report.rows.filter((row) =>
-      [row.clientName, row.clientDni, row.collectorName]
-        .map(normalizeSearchText)
-        .some((value) => value.includes(query)),
+      matchesSearchWords([row.clientName, row.clientDni, row.collectorName], words),
     );
 
     return { ...report, rows, summary: summarize(rows) };

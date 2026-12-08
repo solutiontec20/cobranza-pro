@@ -22,7 +22,7 @@ import { PaginatorModule } from 'primeng/paginator';
 import { SelectModule } from 'primeng/select';
 import { TagModule } from 'primeng/tag';
 import { pageItems } from '../../../core/calculations/loan-detail-filtering';
-import { normalizeSearchText } from '../../../core/calculations/text';
+import { matchesSearchWords, toSearchWords } from '../../../core/calculations/text';
 
 import {
   CorrectionRequest,
@@ -656,17 +656,17 @@ export default class CorrectionRequests implements OnInit {
     return 'Anular préstamo';
   });
   protected readonly filteredRequests = computed(() => {
-    const query = normalizeSearchText(this.query());
+    const words = toSearchWords(this.query());
     const type = this.typeFilter();
     return this.store
       .requests()
       .filter(
         (request) =>
           (type === 'all' || request.requestType === type) &&
-          (!query ||
-            [request.customerName, request.customerDocument, request.collectorName, request.reason]
-              .map(normalizeSearchText)
-              .some((value) => value.includes(query))),
+          matchesSearchWords(
+            [request.customerName, request.customerDocument, request.collectorName, request.reason],
+            words,
+          ),
       );
   });
   protected readonly visibleRequests = computed(() =>
