@@ -2,7 +2,8 @@
 --
 -- Every event is rebuilt from data the system already keeps, so the history starts with the
 -- first record and no write path changes:
---   * creations come from each row's own author column (created_by, requested_by);
+--   * creations come from each row's own author column (created_by, requested_by) and show the
+--     values the row had before its first audited change, so later edits never rewrite them;
 --   * expense and allowance reviews come from reviewed_by / reviewed_at (those tables have no
 --     audit trigger, so only their latest review exists);
 --   * every other change comes from private.audit_log (before/after, actor and reason);
@@ -38,8 +39,8 @@ as $$
   end;
 $$;
 
--- Field-by-field difference between two row snapshots; with no old snapshot it lists the
--- values a row was created with.
+-- Field-by-field difference between two row snapshots, where a missing key and a JSON null both
+-- mean "no value"; with no old snapshot it lists the values a row was created with.
 create or replace function private.audit_changes(p_old jsonb, p_new jsonb)
 returns jsonb
 language sql
@@ -63,7 +64,8 @@ as $$
     select jsonb_object_keys(coalesce(p_new, '{}'::jsonb))
   ) as keys
   where keys.field <> 'updated_at'
-    and (p_old -> keys.field) is distinct from (p_new -> keys.field);
+    and coalesce(p_old -> keys.field, 'null'::jsonb)
+      is distinct from coalesce(p_new -> keys.field, 'null'::jsonb);
 $$;
 
 revoke all on function private.audit_display_value(text, jsonb) from public, anon, authenticated;
@@ -182,10 +184,17 @@ begin
       null::numeric as amount,
       null::text as reason,
       null::jsonb as old_data,
-      jsonb_strip_nulls(to_jsonb(c)) - array['id', 'created_at', 'updated_at', 'created_by']
-        as new_data,
+      jsonb_strip_nulls(coalesce(first_change.old_data, to_jsonb(c)))
+        - array['id', 'created_at', 'updated_at', 'created_by'] as new_data,
       1 as affected_rows
     from public.customers c
+    left join lateral (
+      select a.old_data
+      from private.audit_log a
+      where a.table_name = 'customers' and a.row_id = c.id and a.action = 'UPDATE'
+      order by a.id
+      limit 1
+    ) first_change on true
     where c.created_at >= v_from and c.created_at < v_to
 
     union all
@@ -200,15 +209,22 @@ begin
       l.customer_id,
       l.id,
       null,
-      l.principal_amount,
+      coalesce((first_change.old_data ->> 'principal_amount')::numeric, l.principal_amount),
       null,
       null,
-      jsonb_strip_nulls(to_jsonb(l)) - array[
+      jsonb_strip_nulls(coalesce(first_change.old_data, to_jsonb(l))) - array[
         'id', 'created_at', 'updated_at', 'created_by', 'customer_id', 'status',
         'closed_at', 'close_reason'
       ],
       1
     from public.loans l
+    left join lateral (
+      select a.old_data
+      from private.audit_log a
+      where a.table_name = 'loans' and a.row_id = l.id and a.action = 'UPDATE'
+      order by a.id
+      limit 1
+    ) first_change on true
     where l.created_at >= v_from and l.created_at < v_to
 
     union all
@@ -223,16 +239,23 @@ begin
       l.customer_id,
       p.loan_id,
       null,
-      p.amount,
+      coalesce((first_change.old_data ->> 'amount')::numeric, p.amount),
       null,
       null,
-      jsonb_strip_nulls(to_jsonb(p)) - array[
+      jsonb_strip_nulls(coalesce(first_change.old_data, to_jsonb(p))) - array[
         'id', 'created_at', 'updated_at', 'created_by', 'loan_id', 'status',
         'voided_at', 'voided_by', 'void_reason'
       ],
       1
     from public.payments p
     join public.loans l on l.id = p.loan_id
+    left join lateral (
+      select a.old_data
+      from private.audit_log a
+      where a.table_name = 'payments' and a.row_id = p.id and a.action = 'UPDATE'
+      order by a.id
+      limit 1
+    ) first_change on true
     where p.created_at >= v_from and p.created_at < v_to
 
     union all
@@ -247,13 +270,21 @@ begin
       null,
       null,
       collector.full_name,
-      cc.delivered_amount,
+      coalesce((first_change.old_data ->> 'delivered_amount')::numeric, cc.delivered_amount),
       null,
       null,
-      jsonb_strip_nulls(to_jsonb(cc)) - array['id', 'created_at', 'updated_at', 'created_by'],
+      jsonb_strip_nulls(coalesce(first_change.old_data, to_jsonb(cc)))
+        - array['id', 'created_at', 'updated_at', 'created_by'],
       1
     from public.cash_closures cc
     left join public.profiles collector on collector.id = cc.collector_id
+    left join lateral (
+      select a.old_data
+      from private.audit_log a
+      where a.table_name = 'cash_closures' and a.row_id = cc.id and a.action = 'UPDATE'
+      order by a.id
+      limit 1
+    ) first_change on true
     where cc.created_at >= v_from and cc.created_at < v_to
 
     union all

@@ -10,7 +10,7 @@ select set_config(
 set local timezone to 'America/Lima';
 create extension if not exists pgtap with schema extensions;
 
-select plan(32);
+select plan(35);
 
 insert into auth.users (id, email) values
   ('ad000000-0000-0000-0000-000000000001', 'audit.admin@test.local'),
@@ -210,6 +210,37 @@ select is(
    where e.action = 'customer_created' and c ->> 'field' = 'full_name'),
   'Audit Admin | Audit Fixture Client | null',
   'A client creation names its author and the values it was created with'
+);
+
+-- Creations show the values a record was created with, even after later changes.
+select is(
+  (select e.amount::text || ' | ' || (c ->> 'after')
+   from public.admin_list_audit_events(current_date - 1, current_date + 1, 'loans', null, '93720001', 200, 0) e
+   cross join lateral jsonb_array_elements(e.changes) c
+   where e.action = 'loan_created' and c ->> 'field' = 'principal_amount'),
+  '100.00 | 100.00',
+  'A loan creation shows the amount it was created with, not the edited one'
+);
+
+select is(
+  (select c ->> 'after'
+   from public.admin_list_audit_events(current_date - 1, current_date + 1, 'customers', null, '93720001', 200, 0) e
+   cross join lateral jsonb_array_elements(e.changes) c
+   where e.action = 'customer_created' and c ->> 'field' = 'collector_id'),
+  'Audit Collector A',
+  'A client creation shows the collector it was created with, not the current one'
+);
+
+select ok(
+  not exists (
+    select 1
+    from public.admin_list_audit_events(current_date - 1, current_date + 1, null, null, null, 200, 0) e
+    cross join lateral jsonb_array_elements(e.changes) c
+    where e.action in ('customer_created', 'loan_created', 'payment_registered', 'user_created', 'role_created')
+      and coalesce(c -> 'before', 'null'::jsonb) = 'null'::jsonb
+      and coalesce(c -> 'after', 'null'::jsonb) = 'null'::jsonb
+  ),
+  'A creation lists only the fields that have a value'
 );
 
 -- Filters and paging.
