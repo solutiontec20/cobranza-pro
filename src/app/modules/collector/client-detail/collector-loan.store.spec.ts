@@ -115,6 +115,7 @@ describe('CollectorLoanStore', () => {
       amount: 36.67,
       paymentMethod: 'cash',
       notes: '',
+      operationId: 'operation-1',
     });
 
     expect(returned).toEqual(result);
@@ -129,6 +130,7 @@ describe('CollectorLoanStore', () => {
       amount: 1000,
       paymentMethod: 'cash',
       notes: '',
+      operationId: 'operation-2',
     });
 
     expect(returned).toBeNull();

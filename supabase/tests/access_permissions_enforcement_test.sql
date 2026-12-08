@@ -44,7 +44,7 @@ select is(
      ('public.admin_list_loans_page(integer,integer,text,public.loan_status,uuid,public.loan_frequency)'),
      ('public.admin_update_loan(uuid,numeric,numeric,public.loan_frequency,integer,date,text)'),
      ('public.renew_loan(uuid,numeric,numeric,public.loan_frequency,integer,date)'),
-     ('public.register_payment(uuid,numeric,text,timestamptz,text)'),
+     ('public.register_payment(uuid,numeric,text,timestamptz,text,uuid)'),
      ('public.void_payment(uuid,text)'),
      ('public.admin_create_loan(uuid,numeric,numeric,public.loan_frequency,integer,date,date)'),
      ('public.admin_list_collectors()'),

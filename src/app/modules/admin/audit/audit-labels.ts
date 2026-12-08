@@ -97,6 +97,7 @@ const FIELD_LABELS: Labels = {
   // customers
   address: 'Dirección',
   document_number: 'DNI',
+  duplicate_confirmation_reason: 'Motivo para registrarlo pese a coincidencias',
   full_name: 'Nombre completo',
   phone: 'Teléfono',
   // loans
@@ -258,6 +259,7 @@ const SYSTEM_REASON_LABELS: Labels = {
   'collector profile created': 'Perfil de cobrador creado',
   'Cash closure validated': 'Cierre de caja validado',
   'Cash closure resubmitted': 'Cierre de caja reenviado',
+  'Name capitalization normalized': 'Normalización de mayúsculas en nombres',
 };
 
 /** Spanish label of an action code; an unknown code reads as plain words. */

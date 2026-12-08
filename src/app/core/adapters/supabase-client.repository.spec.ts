@@ -105,3 +105,79 @@ describe('SupabaseClientRepository', () => {
     ).resolves.toEqual({ items: [], total: 3 });
   });
 });
+
+describe('SupabaseClientRepository creation', () => {
+  const single = vi.fn();
+  const select = vi.fn(() => ({ single }));
+  const insert = vi.fn((_row: Record<string, unknown>) => ({ select }));
+  const from = vi.fn(() => ({ insert }));
+  const getUser = vi.fn();
+  let repository: SupabaseClientRepository;
+
+  const input = {
+    dni: '45689523',
+    fullName: 'Wilder Frías Ruiz',
+    phone: '918000111',
+    address: 'Jr. B',
+    collectorId: 'collector-1',
+    notes: '',
+  };
+  const savedRow = {
+    id: 'client-9',
+    document_number: '45689523',
+    full_name: 'Wilder Frías Ruiz',
+    phone: '918000111',
+    address: 'Jr. B',
+    collector_id: 'collector-1',
+    notes: null,
+    active: true,
+    created_at: '2026-12-08T15:00:00Z',
+  };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    getUser.mockResolvedValue({ data: { user: { id: 'admin-1' } }, error: null });
+    TestBed.configureTestingModule({
+      providers: [
+        SupabaseClientRepository,
+        { provide: SUPABASE, useValue: { from, rpc: vi.fn(), auth: { getUser } } },
+      ],
+    });
+    repository = TestBed.inject(SupabaseClientRepository);
+  });
+
+  it('sends the reason that confirms a possible duplicate, and none when it was not needed', async () => {
+    single.mockResolvedValue({ data: savedRow, error: null });
+
+    await repository.create({ ...input, duplicateReason: '  Es su padre, otra persona  ' });
+    await repository.create(input);
+
+    expect(insert.mock.calls.map(([row]) => row['duplicate_confirmation_reason'])).toEqual([
+      'Es su padre, otra persona',
+      null,
+    ]);
+  });
+
+  it.each([
+    ['Customer document must contain 8 digits', 'El DNI debe contener 8 dígitos.'],
+    [
+      'Customer phone must contain 9 digits and start with 9',
+      'El teléfono debe contener 9 dígitos e iniciar en 9.',
+    ],
+    [
+      'Possible duplicate customer requires a confirmation reason',
+      'Hay clientes parecidos ya registrados. Revisá las coincidencias e indicá el motivo para registrarlo igual.',
+    ],
+    [
+      'Duplicate confirmation reason must contain between 5 and 500 characters',
+      'El motivo debe tener entre 5 y 500 caracteres.',
+    ],
+  ])('translates the creation error %s', async (databaseMessage, expectedMessage) => {
+    single.mockResolvedValue({ data: null, error: { code: '22023', message: databaseMessage } });
+
+    await expect(repository.create(input)).rejects.toMatchObject({
+      code: 'VALIDATION',
+      message: expectedMessage,
+    });
+  });
+});

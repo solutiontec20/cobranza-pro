@@ -41,6 +41,8 @@ export interface CreateClientInput {
   address: string;
   collectorId: string;
   notes: string;
+  /** Why the client is registered although it looks like an existing one. */
+  duplicateReason?: string;
 }
 
 export interface UpdateClientInput extends CreateClientInput {

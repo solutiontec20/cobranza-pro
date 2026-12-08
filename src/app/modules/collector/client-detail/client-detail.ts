@@ -52,6 +52,7 @@ import {
   firstDueOn,
   toDateInput,
 } from '../../../core/calculations/loan-calculations';
+import { newOperationId } from '../../../core/calculations/operation-id';
 import { CreateCollectorLoanResult } from '../../../core/models/collector-portfolio.model';
 import { CorrectionRequestType } from '../../../core/models/correction-request.model';
 import {
@@ -293,6 +294,8 @@ export default class ClientDetail implements OnChanges {
   // Payment dialog state
   readonly paymentDialogVisible = signal(false);
   readonly paymentResult = signal<RegisterLoanPaymentResult | null>(null);
+  /** Sent with every attempt of the open payment dialog, so a retry never pays twice. */
+  private paymentOperationId = newOperationId();
   readonly paymentModel = signal<PaymentFormModel>(emptyPaymentModel());
   readonly paymentForm = form(this.paymentModel, (path) => {
     min(path.amount, 0.01, { message: 'El monto debe ser mayor que cero.' });
@@ -565,6 +568,7 @@ export default class ClientDetail implements OnChanges {
     this.paymentResult.set(null);
     this.paymentModel.set(emptyPaymentModel(Math.min(suggestedAmount, balance)));
     this.paymentForm().reset();
+    this.paymentOperationId = newOperationId();
     this.paymentDialogVisible.set(true);
   }
 
@@ -598,9 +602,11 @@ export default class ClientDetail implements OnChanges {
         amount: model.amount,
         paymentMethod: model.paymentMethod,
         notes: model.notes.trim(),
+        operationId: this.paymentOperationId,
       });
 
       if (result) {
+        this.paymentOperationId = newOperationId();
         this.paymentResult.set(result);
         this.messageService.add({
           severity: 'success',

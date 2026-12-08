@@ -458,6 +458,7 @@ export type Database = {
           created_at: string;
           created_by: string;
           document_number: string;
+          duplicate_confirmation_reason: string | null;
           full_name: string;
           id: string;
           notes: string | null;
@@ -471,6 +472,7 @@ export type Database = {
           created_at?: string;
           created_by: string;
           document_number: string;
+          duplicate_confirmation_reason?: string | null;
           full_name: string;
           id?: string;
           notes?: string | null;
@@ -484,6 +486,7 @@ export type Database = {
           created_at?: string;
           created_by?: string;
           document_number?: string;
+          duplicate_confirmation_reason?: string | null;
           full_name?: string;
           id?: string;
           notes?: string | null;
@@ -710,6 +713,7 @@ export type Database = {
           id: string;
           loan_id: string;
           notes: string | null;
+          operation_id: string | null;
           paid_at: string;
           payment_method: string;
           status: Database['public']['Enums']['payment_status'];
@@ -728,6 +732,7 @@ export type Database = {
           id?: string;
           loan_id: string;
           notes?: string | null;
+          operation_id?: string | null;
           paid_at?: string;
           payment_method: string;
           status?: Database['public']['Enums']['payment_status'];
@@ -746,6 +751,7 @@ export type Database = {
           id?: string;
           loan_id?: string;
           notes?: string | null;
+          operation_id?: string | null;
           paid_at?: string;
           payment_method?: string;
           status?: Database['public']['Enums']['payment_status'];
@@ -1215,6 +1221,31 @@ export type Database = {
           total_count: number;
         }[];
       };
+      admin_list_possible_duplicate_customers: {
+        Args: Record<PropertyKey, never>;
+        Returns: {
+          active: boolean;
+          collector_name: string;
+          confirmation_reason: string | null;
+          created_at: string;
+          customer_id: string;
+          document_number: string;
+          full_name: string;
+          has_active_loan: boolean;
+          match_active: boolean;
+          match_collector_name: string;
+          match_created_at: string;
+          match_customer_id: string;
+          match_document_number: string;
+          match_full_name: string;
+          match_has_active_loan: boolean;
+          match_phone: string | null;
+          phone: string | null;
+          same_name: boolean;
+          same_phone: boolean;
+          similar_document: boolean;
+        }[];
+      };
       admin_prepare_collector_pin_reset: {
         Args: { p_collector_id: string; p_reason: string };
         Returns: {
@@ -1276,6 +1307,7 @@ export type Database = {
         Args: {
           p_address: string;
           p_document_number: string;
+          p_duplicate_reason?: string;
           p_frequency: Database['public']['Enums']['loan_frequency'];
           p_full_name: string;
           p_installment_count: number;
@@ -1369,6 +1401,22 @@ export type Database = {
       current_access_context: {
         Args: Record<PropertyKey, never>;
         Returns: Json;
+      };
+      find_possible_duplicate_customers: {
+        Args: { p_document_number?: string; p_full_name?: string; p_phone?: string };
+        Returns: {
+          active: boolean;
+          collector_name: string;
+          customer_id: string;
+          document_number: string;
+          full_name: string;
+          has_active_loan: boolean;
+          phone: string | null;
+          same_document: boolean;
+          same_name: boolean;
+          same_phone: boolean;
+          similar_document: boolean;
+        }[];
       };
       list_correction_requests: {
         Args: {
@@ -1476,6 +1524,7 @@ export type Database = {
           p_amount: number;
           p_loan_id: string;
           p_notes?: string;
+          p_operation_id?: string;
           p_paid_at?: string;
           p_payment_method: string;
         };

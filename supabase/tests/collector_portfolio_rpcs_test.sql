@@ -109,7 +109,7 @@ select has_function(
   'collector_create_customer_loan',
   array[
     'text', 'text', 'text', 'text', 'text', 'numeric', 'numeric',
-    'loan_frequency', 'integer', 'date'
+    'loan_frequency', 'integer', 'date', 'text'
   ],
   'Collector customer and loan creation RPC exists'
 );
@@ -124,7 +124,7 @@ select has_function(
 select ok(
   has_function_privilege(
     'authenticated',
-    'public.collector_create_customer_loan(text,text,text,text,text,numeric,numeric,public.loan_frequency,integer,date)',
+    'public.collector_create_customer_loan(text,text,text,text,text,numeric,numeric,public.loan_frequency,integer,date,text)',
     'EXECUTE'
   ),
   'Authenticated callers can execute collector creation'
@@ -133,7 +133,7 @@ select ok(
 select ok(
   not has_function_privilege(
     'anon',
-    'public.collector_create_customer_loan(text,text,text,text,text,numeric,numeric,public.loan_frequency,integer,date)',
+    'public.collector_create_customer_loan(text,text,text,text,text,numeric,numeric,public.loan_frequency,integer,date,text)',
     'EXECUTE'
   ),
   'Anonymous callers cannot execute collector creation'
@@ -163,7 +163,7 @@ set local request.jwt.claim.sub = '71000000-0000-0000-0000-000000000004';
 select throws_ok(
   $$
     select * from public.collector_create_customer_loan(
-      '82000003', 'Admin Attempt', null, 'Test address', null,
+      '82000033', 'Admin Attempt', null, 'Test address', null,
       100, 10, 'daily', 3, current_setting('cobranzapro_test.started_on')::date
     )
   $$,
@@ -177,7 +177,7 @@ set local request.jwt.claim.sub = '71000000-0000-0000-0000-000000000003';
 select throws_ok(
   $$
     select * from public.collector_create_customer_loan(
-      '82000003', 'Inactive Attempt', null, 'Test address', null,
+      '82000033', 'Inactive Attempt', null, 'Test address', null,
       100, 10, 'daily', 3, current_setting('cobranzapro_test.started_on')::date
     )
   $$,
@@ -196,7 +196,7 @@ select throws_ok(
     )
   $$,
   '22023',
-  'Customer document must contain 8 to 12 digits',
+  'Customer document must contain 8 digits',
   'Invalid input aborts collector onboarding'
 );
 
@@ -214,7 +214,7 @@ set local request.jwt.claim.sub = '71000000-0000-0000-0000-000000000001';
 select lives_ok(
   $$
     select * from public.collector_create_customer_loan(
-      '82000003', 'Collector A New Customer', '999888777', 'Test address', 'Created in field',
+      '82000033', 'Collector A New Customer', '999888777', 'Test address', 'Created in field',
       100, 10, 'daily', 3, current_setting('cobranzapro_test.started_on')::date
     )
   $$,
@@ -227,7 +227,7 @@ select results_eq(
   $$
     select collector_id, created_by
     from public.customers
-    where document_number = '82000003'
+    where document_number = '82000033'
   $$,
   $$ values (
     '71000000-0000-0000-0000-000000000001'::uuid,
@@ -241,7 +241,7 @@ select results_eq(
     select l.created_by, l.total_amount, l.first_due_on
     from public.loans l
     join public.customers c on c.id = l.customer_id
-    where c.document_number = '82000003'
+    where c.document_number = '82000033'
   $$,
   $$ values (
     '71000000-0000-0000-0000-000000000001'::uuid,
@@ -257,7 +257,7 @@ select results_eq(
     from public.installments i
     join public.loans l on l.id = i.loan_id
     join public.customers c on c.id = l.customer_id
-    where c.document_number = '82000003'
+    where c.document_number = '82000033'
     order by i.installment_number
   $$,
   array[
@@ -274,7 +274,7 @@ select results_eq(
     from public.installments i
     join public.loans l on l.id = i.loan_id
     join public.customers c on c.id = l.customer_id
-    where c.document_number = '82000003'
+    where c.document_number = '82000033'
     order by i.installment_number
   $$,
   array[36.67::numeric, 36.67::numeric, 36.66::numeric],
@@ -286,7 +286,7 @@ select is(
     select cm.amount
     from public.cash_movements cm
     join public.customers c on c.id = cm.customer_id
-    where c.document_number = '82000003'
+    where c.document_number = '82000033'
       and cm.direction = 'outflow'
       and cm.movement_type = 'loan_disbursement'
   ),
@@ -319,7 +319,7 @@ select
   c.collector_id
 from public.loans l
 join public.customers c on c.id = l.customer_id
-where c.document_number = '82000003';
+where c.document_number = '82000033';
 
 set local role authenticated;
 set local request.jwt.claim.sub = '71000000-0000-0000-0000-000000000001';
@@ -338,7 +338,7 @@ select results_eq(
     select remaining_balance, today_scheduled_amount, today_outstanding_amount,
       today_collected_amount
     from public.collector_list_portfolio(current_setting('cobranzapro_test.due_1')::date)
-    where document_number = '82000003'
+    where document_number = '82000033'
   $$,
   $$ values (100.00::numeric, 36.67::numeric, 36.67::numeric, 10.00::numeric) $$,
   'Portfolio derives real balance from posted payments and daily amounts from the requested date'
@@ -358,7 +358,7 @@ select ok(
   (
     select overdue_days > 0
     from public.collector_list_portfolio(current_setting('cobranzapro_test.today')::date)
-    where document_number = '82000003'
+    where document_number = '82000033'
   ),
   'Portfolio exposes overdue days for outstanding past installments'
 );
