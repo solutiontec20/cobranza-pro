@@ -5,6 +5,8 @@ import {
   apiLabel,
   assertCommitConfirmed,
   assertProjects,
+  blockingTargetRows,
+  checkReplace,
   classifyTables,
   type CliOptions,
   compareStats,
@@ -12,6 +14,8 @@ import {
   diffSets,
   parseCli,
   planUsers,
+  plural,
+  type ReplaceCheck,
 } from './plan.ts';
 
 class DryRunRollback extends Error {}
@@ -36,19 +40,35 @@ function describeDiff(missing: readonly string[], extra: readonly string[]): str
   ]);
 }
 
-async function preflight(
+function describeReplace(check: ReplaceCheck): string {
+  return (
+    `keeps the target credential state of ${plural(check.keptProfiles, 'profile')}; ` +
+    `discards ${plural(check.discardedAuditRows, 'target audit row')} of logins and PIN changes.`
+  );
+}
+
+export async function preflight(
   source: db.Sql,
   target: db.Sql,
   requireUsers: boolean,
+  replace: boolean,
 ): Promise<Map<string, db.Column[]>> {
-  const dev = await source.begin(READ_SNAPSHOT, async (tx) => ({
-    state: await db.readSchemaState(tx),
-    users: await db.readSourceUsers(tx),
-  }));
-  const goal = await target.begin('read only', async (tx) => ({
-    state: await db.readSchemaState(tx),
-    users: await db.readAuthUsers(tx),
-  }));
+  const dev = await source.begin(READ_SNAPSHOT, async (tx) => {
+    if (replace) await db.normalizeSession(tx);
+    return {
+      state: await db.readSchemaState(tx),
+      users: await db.readSourceUsers(tx),
+      rows: replace ? await db.readReplaceState(tx) : undefined,
+    };
+  });
+  const goal = await target.begin(replace ? READ_SNAPSHOT : 'read only', async (tx) => {
+    if (replace) await db.normalizeSession(tx);
+    return {
+      state: await db.readSchemaState(tx),
+      users: await db.readAuthUsers(tx),
+      rows: replace ? await db.readTargetReplaceState(tx) : undefined,
+    };
+  });
 
   const problems: string[] = [];
   const tables = classifyTables(dev.state.tables);
@@ -81,9 +101,7 @@ async function preflight(
     );
   }
 
-  const occupied = Object.entries(goal.state.rowCounts)
-    .filter(([, rows]) => rows > 0)
-    .map(([table, rows]) => `${table} (${rows})`);
+  const occupied = blockingTargetRows(goal.state.rowCounts, replace);
   if (occupied.length) problems.push(`The target already has data: ${summarize(occupied)}`);
 
   const users = planUsers(dev.users, goal.users);
@@ -99,6 +117,11 @@ async function preflight(
   console.log(
     `Auth users: ${users.existing.length} ready in the target, ${users.create.length} to create.`,
   );
+  if (dev.rows && goal.rows) {
+    const check = checkReplace(dev.rows, goal.rows);
+    console.log(`Replace check: ${describeReplace(check)}`);
+    problems.push(...check.blockers);
+  }
   if (problems.length) throw new Error(`Preflight failed:\n- ${problems.join('\n- ')}`);
 
   console.log('Preflight OK.');
@@ -166,9 +189,9 @@ async function users(
   console.log('All users exist in the target. The temporary PINs are not stored anywhere.');
 }
 
-async function data(source: db.Sql, target: db.Sql, options: CliOptions): Promise<void> {
-  const columns = await preflight(source, target, true);
-  const snapshot = await source.begin(READ_SNAPSHOT, async (tx) => {
+export async function data(source: db.Sql, target: db.Sql, options: CliOptions): Promise<void> {
+  const columns = await preflight(source, target, true, options.replace);
+  const { snapshot, devRows } = await source.begin(READ_SNAPSHOT, async (tx) => {
     await db.normalizeSession(tx);
     // Preflight used an earlier snapshot; the copy must use the same column definitions.
     const { columns: current } = await db.readSchemaState(tx);
@@ -176,14 +199,32 @@ async function data(source: db.Sql, target: db.Sql, options: CliOptions): Promis
     if (drift.missing.length || drift.extra.length) {
       throw new Error('The DEV schema changed after preflight; run "data" again.');
     }
-    return await db.readSnapshot(tx, columns);
+    return {
+      snapshot: await db.readSnapshot(tx, columns),
+      devRows: options.replace ? await db.readReplaceState(tx) : undefined,
+    };
   });
 
   let aligned: string[] = [];
   try {
     await target.begin(async (tx) => {
       await db.normalizeSession(tx);
+      let credentials: string | undefined;
+      if (devRows) {
+        // Checked again here, with the target locked, against the snapshot being copied (S9).
+        await db.lockCopySet(tx);
+        const check = checkReplace(devRows, await db.readTargetReplaceState(tx));
+        if (check.blockers.length) {
+          throw new Error(
+            `Replace stopped; nothing was written:\n- ${check.blockers.join('\n- ')}`,
+          );
+        }
+        console.log(`Target locked. Replace check: ${describeReplace(check)}`);
+        credentials = await db.readTargetCredentials(tx);
+        await db.deleteCopySet(tx);
+      }
       await db.copySnapshot(tx, snapshot, columns);
+      if (credentials) await db.keepTargetCredentials(tx, credentials);
 
       const problems = [
         ...compareStats(snapshot.stats, await db.readStats(tx, columns)),
@@ -193,12 +234,13 @@ async function data(source: db.Sql, target: db.Sql, options: CliOptions): Promis
         throw new Error(`Verification failed; nothing was written:\n- ${problems.join('\n- ')}`);
       }
       if (!options.commit) throw new DryRunRollback();
-      aligned = await db.alignIdentitySequences(tx, columns);
+      aligned = await db.alignIdentitySequences(tx, columns, options.replace);
     });
   } catch (error) {
     if (!(error instanceof DryRunRollback)) throw error;
+    const action = options.replace ? 'replaced' : 'copied';
     console.log(
-      `Dry run OK: ${Object.keys(snapshot.stats).length} tables copied and verified, then rolled back.`,
+      `Dry run OK: ${Object.keys(snapshot.stats).length} tables ${action} and verified, then rolled back.`,
     );
     return;
   }
@@ -207,7 +249,7 @@ async function data(source: db.Sql, target: db.Sql, options: CliOptions): Promis
   console.log('Run "verify" now, before anyone logs in, to compare DEV and the target again.');
 }
 
-async function verify(source: db.Sql, target: db.Sql): Promise<void> {
+export async function verify(source: db.Sql, target: db.Sql): Promise<void> {
   const dev = await source.begin(READ_SNAPSHOT, async (tx) => {
     await db.normalizeSession(tx);
     const { columns } = await db.readSchemaState(tx);
@@ -273,7 +315,7 @@ async function main(): Promise<void> {
   try {
     switch (options.command) {
       case 'preflight':
-        await preflight(source, target, false);
+        await preflight(source, target, false, options.replace);
         break;
       case 'users':
         await users(source, target, options, targetLabel);
@@ -290,9 +332,11 @@ async function main(): Promise<void> {
   }
 }
 
-try {
-  await main();
-} catch (error) {
-  console.error(error instanceof Error ? error.message : error);
-  Deno.exit(1);
+if (import.meta.main) {
+  try {
+    await main();
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : error);
+    Deno.exit(1);
+  }
 }
