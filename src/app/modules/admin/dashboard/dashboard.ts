@@ -15,7 +15,7 @@ import { currentLimaDate, formatEsDate } from '../../../core/calculations/date-t
 import { PenCurrency } from '../../../shared/pipes/pen-currency';
 import { CollectorPerformanceTable } from './collector-performance-table';
 import { pageItems } from '../../../core/calculations/loan-detail-filtering';
-import { normalizeSearchText } from '../../../core/calculations/text';
+import { matchesSearchWords, toSearchWords } from '../../../core/calculations/text';
 import { AccessControlService } from '../../../core/services/access-control.service';
 
 const EMPTY_BUCKET = { count: 0, percent: 0 };
@@ -83,14 +83,11 @@ export default class Dashboard implements OnInit, OnDestroy {
   protected readonly performancePageFirst = signal(0);
   protected readonly performancePageRows = signal(5);
   protected readonly filteredCollectorPerformance = computed(() => {
-    const query = normalizeSearchText(this.performanceQuery());
+    const words = toSearchWords(this.performanceQuery());
     const delay = this.performanceDelayFilter();
     return this.collectorPerformance().filter(
       (entry) =>
-        (!query ||
-          [entry.name, entry.dni]
-            .map(normalizeSearchText)
-            .some((value) => value.includes(query))) &&
+        matchesSearchWords([entry.name, entry.dni], words) &&
         (delay === 'all' ||
           (delay === 'delayed' ? entry.delayedCount > 0 : entry.delayedCount === 0)),
     );

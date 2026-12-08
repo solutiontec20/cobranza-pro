@@ -50,6 +50,22 @@ describe('CollectorsStore', () => {
     expect(store.summary()).toEqual({ total: 1, active: 1, inactive: 0, assignedCustomers: 2 });
   });
 
+  it('finds a collector by several accent-free words in any order', async () => {
+    const other: Collector = {
+      ...collector,
+      id: 'collector-2',
+      dni: '87654321',
+      fullName: 'Mario Quispe Rojas',
+      phone: null,
+    };
+    repository.list.mockResolvedValue([collector, other]);
+    await store.load();
+
+    store.setQuery('quispe maria');
+
+    expect(store.filteredCollectors()).toEqual([collector]);
+  });
+
   it('adds a newly created collector to state', async () => {
     const created = { ...collector, id: 'collector-2', fullName: 'Ana Flores' };
     repository.create.mockResolvedValue(created);

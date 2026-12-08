@@ -1,6 +1,6 @@
 import { computed, inject, Injectable, signal } from '@angular/core';
 import { AppError } from '../../../core/errors/app-error';
-import { normalizeSearchText } from '../../../core/calculations/text';
+import { matchesSearchWords, toSearchWords } from '../../../core/calculations/text';
 import {
   Collector,
   CreateCollectorInput,
@@ -34,13 +34,11 @@ export class CollectorsStore {
   readonly resettingCollectorId = this.resettingCollectorIdState.asReadonly();
 
   readonly filteredCollectors = computed(() => {
-    const query = normalizeSearchText(this.query());
-    if (!query) return this.collectors();
+    const words = toSearchWords(this.query());
+    if (!words.length) return this.collectors();
 
     return this.collectors().filter((collector) =>
-      [collector.fullName, collector.dni, collector.phone ?? '']
-        .map(normalizeSearchText)
-        .some((value) => value.includes(query)),
+      matchesSearchWords([collector.fullName, collector.dni, collector.phone ?? ''], words),
     );
   });
 

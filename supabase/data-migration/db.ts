@@ -1,11 +1,18 @@
 import postgres from 'postgres';
 import {
+  AUDIT_TABLES,
   COPIED_TABLES,
+  CREDENTIAL_COLUMNS,
   digestColumns,
   REMAPPED_TABLE,
+  replaceSequenceState,
+  UNAUDITED_TABLES,
+  type AuditChange,
   type AuthUser,
+  type ReplaceState,
   type SourceUser,
   type TableStats,
+  type TargetReplaceState,
 } from './plan.ts';
 
 export type Sql = postgres.Sql;
@@ -46,6 +53,10 @@ const ROLE_ASSIGNMENTS_QUERY = `
   select assignment.profile_id, role_row.slug, assignment.assigned_by, assignment.assigned_at
   from private.profile_access_roles assignment
   join private.access_roles role_row on role_row.id = assignment.role_id`;
+
+const COPY_SET = [...COPIED_TABLES, REMAPPED_TABLE];
+const AUDITED = new Set<string>(AUDIT_TABLES);
+const UNAUDITED = new Set<string>(UNAUDITED_TABLES);
 
 export function connect(url: string, label: string): Sql {
   return postgres(url, {
@@ -265,21 +276,157 @@ export async function copySnapshot(
 export async function alignIdentitySequences(
   tx: Tx,
   columns: Map<string, Column[]>,
+  replace = false,
 ): Promise<string[]> {
   const aligned: string[] = [];
   for (const table of COPIED_TABLES) {
     for (const column of columnsOf(columns, table).filter((item) => item.identity)) {
-      const name = quoteIdent(column.name);
-      await tx.unsafe(
-        `select setval(pg_get_serial_sequence($1, $2), coalesce(max(${name}), 1),
-           max(${name}) is not null)
-         from ${quoteTable(table)}`,
-        [quoteTable(table), column.name],
-      );
+      if (replace) {
+        await keepSequenceAhead(tx, table, column.name);
+      } else {
+        const name = quoteIdent(column.name);
+        await tx.unsafe(
+          `select setval(pg_get_serial_sequence($1, $2), coalesce(max(${name}), 1),
+             max(${name}) is not null)
+           from ${quoteTable(table)}`,
+          [quoteTable(table), column.name],
+        );
+      }
       aligned.push(`${table}.${column.name}`);
     }
   }
   return aligned;
+}
+
+// With --replace the sequence may already be past the copied ids; it never moves backwards (S8).
+async function keepSequenceAhead(tx: Tx, table: string, column: string): Promise<void> {
+  const [row] = await tx.unsafe(
+    `select pg_get_serial_sequence($1, $2) as sequence, max(${quoteIdent(column)})::text as max_id
+     from ${quoteTable(table)}`,
+    [quoteTable(table), column],
+  );
+  // The catalog returns the sequence name already quoted.
+  const [current] = await tx.unsafe(
+    `select last_value::text as last_value, is_called from ${String(row.sequence)}`,
+  );
+  const next = replaceSequenceState(row.max_id === null ? null : BigInt(row.max_id), {
+    lastValue: BigInt(current.last_value),
+    isCalled: Boolean(current.is_called),
+  });
+  await tx.unsafe('select setval($1::regclass, $2::bigint, $3::boolean)', [
+    String(row.sequence),
+    next.lastValue.toString(),
+    next.isCalled,
+  ]);
+}
+
+// One text expression per primary key, such as t."id"::text, to compare rows between databases.
+async function readKeyExpressions(tx: Tx): Promise<Map<string, string>> {
+  const rows = await tx`
+    select n.nspname || '.' || c.relname as table_name,
+      case when count(*) = 1 then min(format('t.%I::text', a.attname))
+        else 'row(' || string_agg(format('t.%I', a.attname), ', ' order by k.ord) || ')::text'
+      end as expression
+    from pg_constraint con
+    join pg_class c on c.oid = con.conrelid
+    join pg_namespace n on n.oid = c.relnamespace
+    cross join lateral unnest(con.conkey) with ordinality as k(attnum, ord)
+    join pg_attribute a on a.attrelid = con.conrelid and a.attnum = k.attnum
+    where con.contype = 'p' and n.nspname in ('public', 'private')
+    group by n.nspname, c.relname`;
+  return new Map(rows.map((row) => [String(row.table_name), String(row.expression)]));
+}
+
+function byKey(rows: readonly postgres.Row[]): Record<string, string> {
+  return Object.fromEntries(rows.map((row) => [String(row.key), String(row.value)]));
+}
+
+// What --replace compares (S9). Run it after normalizeSession: the md5 compares text renderings.
+export async function readReplaceState(tx: Tx): Promise<ReplaceState> {
+  const keyOf = await readKeyExpressions(tx);
+  const state: ReplaceState = { keys: {}, audit: {}, updatedAt: {} };
+  for (const table of COPY_SET) {
+    const key = keyOf.get(table);
+    if (!key) throw new Error(`${table} is missing or has no primary key.`);
+    const source = `from ${quoteTable(table)} t`;
+    if (AUDITED.has(table)) {
+      state.audit[table] = byKey(
+        await tx.unsafe(`select ${key} as key, md5(t::text) as value ${source}`),
+      );
+    } else if (UNAUDITED.has(table)) {
+      state.updatedAt[table] = byKey(
+        await tx.unsafe(
+          `select ${key} as key,
+             to_char(t.updated_at at time zone 'UTC', 'YYYY-MM-DD HH24:MI:SS.US') as value
+           ${source}`,
+        ),
+      );
+    } else {
+      const rows = await tx.unsafe(`select ${key} as key ${source}`);
+      state.keys[table] = rows.map((row) => String(row.key));
+    }
+  }
+  return state;
+}
+
+function parseJson(value: unknown): unknown {
+  return value === null ? null : JSON.parse(String(value));
+}
+
+export async function readTargetReplaceState(tx: Tx): Promise<TargetReplaceState> {
+  const rows = await tx`
+    select id::text as id, table_name, action, old_data::text as old_data,
+      new_data::text as new_data
+    from private.audit_log`;
+  const auditChanges: Record<string, AuditChange> = {};
+  for (const row of rows) {
+    auditChanges[String(row.id)] = {
+      tableName: String(row.table_name),
+      action: String(row.action),
+      oldData: parseJson(row.old_data),
+      newData: parseJson(row.new_data),
+    };
+  }
+  return { ...(await readReplaceState(tx)), auditChanges };
+}
+
+// EXCLUSIVE blocks every write to the copy set, logins included, until the transaction ends; plain
+// reads keep working. The timeout keeps a long wait from queueing every target write behind it.
+export async function lockCopySet(tx: Tx): Promise<void> {
+  await tx`set local lock_timeout = '10s'`;
+  await tx.unsafe(`lock table ${COPY_SET.map(quoteTable).join(', ')} in exclusive mode`);
+}
+
+export async function readTargetCredentials(tx: Tx): Promise<string> {
+  const list = CREDENTIAL_COLUMNS.map(quoteIdent).join(', ');
+  const [row] = await tx.unsafe(
+    `select coalesce(json_agg(x), '[]'::json)::text as payload
+     from (select id, ${list} from public.profiles) x`,
+  );
+  return String(row.payload);
+}
+
+// Replica mode: no trigger runs, so validated cash days can be emptied and nothing cascades into the
+// seeded configuration. Children go first; findOrphans checks every foreign key after the copy.
+export async function deleteCopySet(tx: Tx): Promise<void> {
+  await tx`set local session_replication_role = replica`;
+  for (const table of [...COPY_SET].reverse()) {
+    await tx.unsafe(`delete from ${quoteTable(table)}`);
+  }
+}
+
+// Profiles the target already had get back its credential state (S10); new ones keep the reset
+// that copySnapshot applied.
+export async function keepTargetCredentials(tx: Tx, credentials: string): Promise<void> {
+  const assignments = CREDENTIAL_COLUMNS.map(
+    (column) => `${quoteIdent(column)} = kept.${quoteIdent(column)}`,
+  ).join(', ');
+  await tx.unsafe(
+    `update public.profiles p set ${assignments}
+     from json_populate_recordset(null::public.profiles, $1::text::json) kept
+     where kept.id = p.id`,
+    [credentials],
+  );
 }
 
 // Replica mode skipped every FK check, so each foreign key is verified explicitly.

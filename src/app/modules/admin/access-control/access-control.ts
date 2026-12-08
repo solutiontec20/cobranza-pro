@@ -8,6 +8,7 @@ import {
   AccessPermission,
   AccessRole,
 } from '../../../core/models/access-control.model';
+import { matchesSearchWords, toSearchWords } from '../../../core/calculations/text';
 import { AuthService } from '../../auth/auth.service';
 import { AccessControlStore } from './access-control.store';
 
@@ -71,15 +72,10 @@ export default class AccessControl implements OnInit {
   readonly selectedAssignmentRoleId = signal('');
   readonly assignmentReason = signal('');
   readonly visibleAssignments = computed(() => {
-    const query = this.assignmentQuery().trim().toLocaleLowerCase('es-PE');
+    const words = toSearchWords(this.assignmentQuery());
     return this.store
       .assignments()
-      .filter(
-        (item) =>
-          !query ||
-          item.fullName.toLocaleLowerCase('es-PE').includes(query) ||
-          item.dni.includes(query),
-      );
+      .filter((item) => matchesSearchWords([item.fullName, item.dni], words));
   });
   readonly chosenAssignment = computed(
     () =>
