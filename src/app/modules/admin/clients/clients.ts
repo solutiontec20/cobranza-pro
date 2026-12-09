@@ -8,6 +8,7 @@ import {
   pattern,
   required,
   submit,
+  validate,
 } from '@angular/forms/signals';
 import { MessageService } from 'primeng/api';
 import { ButtonModule } from 'primeng/button';
@@ -24,7 +25,10 @@ import { ClientListItem } from '../../../core/models/client.model';
 import { AccessControlService } from '../../../core/services/access-control.service';
 import { DigitsOnly } from '../../../shared/directives/digits-only';
 import { PenCurrency } from '../../../shared/pipes/pen-currency';
+import { PossibleDuplicates } from '../../../shared/ui/possible-duplicates/possible-duplicates';
+import { injectPossibleDuplicateLookup } from '../../customer-duplicates/possible-duplicate-lookup';
 import { ClientsStore } from './clients.store';
+import { PossibleDuplicatesReport } from './possible-duplicates-report/possible-duplicates-report';
 
 interface ClientFormModel {
   dni: string;
@@ -34,6 +38,8 @@ interface ClientFormModel {
   address: string;
   notes: string;
   active: boolean;
+  /** Why a client that looks like an existing one is registered anyway. */
+  duplicateReason: string;
 }
 
 const emptyModel = (): ClientFormModel => ({
@@ -44,6 +50,7 @@ const emptyModel = (): ClientFormModel => ({
   address: '',
   notes: '',
   active: true,
+  duplicateReason: '',
 });
 
 @Component({
@@ -57,6 +64,8 @@ const emptyModel = (): ClientFormModel => ({
     MessageModule,
     PaginatorModule,
     PenCurrency,
+    PossibleDuplicates,
+    PossibleDuplicatesReport,
     SelectModule,
     SkeletonModule,
     TableModule,
@@ -86,21 +95,42 @@ export default class Clients {
   protected readonly searchQuery = signal('');
   protected readonly selectedCollector = linkedSignal(() => this.collectorIdFromUrl());
   protected readonly dialogVisible = signal(false);
+  protected readonly reportVisible = signal(false);
   protected readonly dialogMode = signal<'create' | 'edit'>('create');
   protected readonly editingClientId = signal('');
   private readonly editBaseline = signal<ClientFormModel | null>(null);
   protected readonly clientModel = signal<ClientFormModel>(emptyModel());
+  protected readonly possibleDuplicates = injectPossibleDuplicateLookup(() => {
+    if (!this.dialogVisible() || this.dialogMode() !== 'create') return null;
+    const { dni, fullName, phone } = this.clientModel();
+    return { dni, fullName, phone };
+  });
+  /** An exact DNI fails on save anyway; any other match needs a reason to go ahead. */
+  protected readonly requiresDuplicateReason = computed(() =>
+    this.possibleDuplicates.matches().some((match) => !match.sameDocument),
+  );
   protected readonly clientForm = form(this.clientModel, (path) => {
     required(path.dni, { message: 'Ingresá el DNI.' });
-    pattern(path.dni, /^\d{8,12}$/, { message: 'El DNI debe contener entre 8 y 12 dígitos.' });
+    pattern(path.dni, /^\d{8}$/, { message: 'El DNI debe contener 8 dígitos.' });
     required(path.fullName, { message: 'Ingresá el nombre completo.' });
     pattern(path.fullName, /.*\S.*/, { message: 'Ingresá un nombre válido.' });
     maxLength(path.fullName, 160, { message: 'El nombre es demasiado largo.' });
-    pattern(path.phone, /^\d{0,15}$/, { message: 'El teléfono solo puede contener dígitos.' });
+    pattern(path.phone, /^(?:9\d{8})?$/, {
+      message: 'El teléfono debe contener 9 dígitos e iniciar en 9.',
+    });
     required(path.collectorId, { message: 'Seleccioná un cobrador.' });
     required(path.address, { message: 'Ingresá la dirección.' });
     pattern(path.address, /.*\S.*/, { message: 'Ingresá una dirección válida.' });
     maxLength(path.notes, 500, { message: 'Las observaciones no pueden superar 500 caracteres.' });
+    validate(path.duplicateReason, ({ value }) =>
+      this.requiresDuplicateReason() && value().trim().length < 5
+        ? {
+            kind: 'duplicateReason',
+            message: 'Indicá por qué es otra persona (mínimo 5 caracteres).',
+          }
+        : undefined,
+    );
+    maxLength(path.duplicateReason, 500, { message: 'El motivo no puede superar 500 caracteres.' });
   });
 
   protected readonly hasClientChanges = computed(() => {
@@ -167,6 +197,7 @@ export default class Clients {
       address: client.address,
       notes: client.notes,
       active: client.active,
+      duplicateReason: '',
     };
     this.editBaseline.set(model);
     this.clientModel.set(model);
@@ -178,8 +209,12 @@ export default class Clients {
 
     void submit(this.clientForm, async () => {
       const model = this.clientModel();
-      const saved = this.dialogMode() === 'create'
-        ? await this.store.create(model)
+      const isCreate = this.dialogMode() === 'create';
+      const saved = isCreate
+        ? await this.store.create({
+          ...model,
+          duplicateReason: this.requiresDuplicateReason() ? model.duplicateReason : '',
+        })
         : await this.store.update({
           ...model,
           id: this.editingClientId(),
@@ -187,7 +222,6 @@ export default class Clients {
 
       if (saved) {
         this.dialogVisible.set(false);
-        const isCreate = this.dialogMode() === 'create';
         this.messageService.add({
           severity: 'success',
           summary: isCreate ? 'Cliente registrado' : 'Cliente actualizado',
@@ -195,8 +229,18 @@ export default class Clients {
             ? 'El cliente ya está disponible para crear un préstamo.'
             : 'Los datos y la asignación del cliente fueron actualizados.',
         });
+      } else if (isCreate) {
+        // The database may have found a match the typing pause had not shown yet.
+        this.possibleDuplicates.refresh();
       }
     });
+  }
+
+  /** Looks for a client of the possible duplicates report in the list. */
+  protected searchFromReport(dni: string): void {
+    this.reportVisible.set(false);
+    this.searchQuery.set(dni);
+    this.searchInput.next(dni);
   }
 
   protected changePage(event: { first?: number; rows?: number }): void {

@@ -8,11 +8,17 @@
       </p>
     </div>
 
-    @if (access.can('clients.create')) {
-    <button pButton class="w-full sm:w-auto" [disabled]="store.loading() || store.collectors().length === 0" (click)="openCreateDialog()">
-      <i class="pi pi-user-plus"></i> Nuevo cliente
-    </button>
-    }
+    <div class="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
+      <button pButton severity="secondary" [outlined]="true" class="w-full sm:w-auto" (click)="reportVisible.set(true)">
+        <i class="pi pi-users"></i> Posibles duplicados
+      </button>
+
+      @if (access.can('clients.create')) {
+      <button pButton class="w-full sm:w-auto" [disabled]="store.loading() || store.collectors().length === 0" (click)="openCreateDialog()">
+        <i class="pi pi-user-plus"></i> Nuevo cliente
+      </button>
+      }
+    </div>
 
   </header>
 
@@ -214,6 +220,26 @@
       </div>
     </div>
 
+    @if (dialogMode() === 'create' && possibleDuplicates.matches().length > 0) {
+    <app-possible-duplicates [matches]="possibleDuplicates.matches()" [showCollector]="true" />
+    @if (requiresDuplicateReason()) {
+    <div>
+      <label for="client-duplicate-reason" class="mb-2 block text-sm font-medium text-color">
+        Motivo para registrarlo igual
+      </label>
+      <textarea id="client-duplicate-reason" [formField]="clientForm.duplicateReason" rows="2"
+        aria-describedby="client-duplicate-reason-help"
+        class="w-full rounded-md border border-surface bg-surface-0 px-3 py-2 text-color outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 dark:bg-surface-950"></textarea>
+      <small id="client-duplicate-reason-help" class="mt-1 block text-muted-color">
+        Si es otra persona, explicá por qué (por ejemplo, es su hermano o comparten el teléfono).
+      </small>
+      @if (clientForm.duplicateReason().touched() && clientForm.duplicateReason().invalid()) {
+      <small class="mt-1 block text-red-600">{{ clientForm.duplicateReason().errors()[0]?.message }}</small>
+      }
+    </div>
+    }
+    }
+
     <div>
       <label for="client-address" class="mb-2 block text-sm font-medium text-color">Dirección</label>
       <input pInputText id="client-address" [formField]="clientForm.address" class="w-full" />
@@ -266,4 +292,16 @@
 </p-dialog>
 } @error {
 <p-message severity="error" styleClass="w-full">No se pudo cargar el formulario del cliente.</p-message>
+}
+
+@defer (when reportVisible()) {
+<p-dialog header="Posibles duplicados" [modal]="true" [visible]="reportVisible()"
+  (visibleChange)="reportVisible.set($event)" [breakpoints]="{ '640px': '100vw' }"
+  styleClass="w-[calc(100vw-2rem)] max-w-4xl">
+  @if (reportVisible()) {
+  <app-possible-duplicates-report (searchClient)="searchFromReport($event)" />
+  }
+</p-dialog>
+} @error {
+<p-message severity="error" styleClass="w-full">No se pudo cargar el reporte de posibles duplicados.</p-message>
 }

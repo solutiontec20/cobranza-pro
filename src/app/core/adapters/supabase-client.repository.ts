@@ -13,6 +13,7 @@ import {
 import { ClientRepository } from '../repositories/client.repository';
 import { Database } from '../supabase/database.types';
 import { SUPABASE } from '../supabase/supabase-client';
+import { customerDataErrorMessage } from './customer-data-errors';
 
 type CustomerRow = Database['public']['Tables']['customers']['Row'];
 type ClientPageRow = Database['public']['Functions']['admin_list_clients_page']['Returns'][number];
@@ -100,6 +101,7 @@ export class SupabaseClientRepository implements ClientRepository {
         notes: input.notes.trim() || null,
         collector_id: input.collectorId,
         created_by: userData.user.id,
+        duplicate_confirmation_reason: input.duplicateReason?.trim() || null,
       })
       .select('*')
       .single();
@@ -192,6 +194,11 @@ export class SupabaseClientRepository implements ClientRepository {
         'No puedes desactivar al cliente mientras tenga un préstamo activo.',
         error,
       );
+    }
+
+    const customerDataMessage = customerDataErrorMessage(message);
+    if (customerDataMessage) {
+      return new AppError('VALIDATION', customerDataMessage, error);
     }
 
     return this.toAppError(error, fallbackMessage);

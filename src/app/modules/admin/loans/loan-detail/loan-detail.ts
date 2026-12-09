@@ -44,6 +44,7 @@ import {
   PaymentMethodFilter,
   PaymentStatusFilter,
 } from '../../../../core/calculations/loan-detail-filtering';
+import { newOperationId } from '../../../../core/calculations/operation-id';
 import {
   LoanFrequency,
   LoanInstallmentStatus,
@@ -274,6 +275,8 @@ export default class LoanDetailPage implements OnChanges {
   });
   protected readonly paymentDialogVisible = signal(false);
   protected readonly paymentResult = signal<RegisterLoanPaymentResult | null>(null);
+  /** Sent with every attempt of the open payment dialog, so a retry never pays twice. */
+  private paymentOperationId = newOperationId();
   protected readonly paymentModel = signal<PaymentFormModel>(emptyPaymentModel());
   protected readonly paymentForm = form(this.paymentModel, (path) => {
     min(path.amount, 0.01, { message: 'El monto debe ser mayor que cero.' });
@@ -556,6 +559,7 @@ export default class LoanDetailPage implements OnChanges {
     this.paymentResult.set(null);
     this.paymentModel.set(emptyPaymentModel(Math.min(suggestedAmount, balance)));
     this.paymentForm().reset();
+    this.paymentOperationId = newOperationId();
     this.paymentDialogVisible.set(true);
   }
 
@@ -588,9 +592,11 @@ export default class LoanDetailPage implements OnChanges {
         amount: model.amount,
         paymentMethod: model.paymentMethod,
         notes: model.notes.trim(),
+        operationId: this.paymentOperationId,
       });
 
       if (result) {
+        this.paymentOperationId = newOperationId();
         this.paymentResult.set(result);
         this.messageService.add({
           severity: 'success',

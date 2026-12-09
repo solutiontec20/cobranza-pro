@@ -7,6 +7,7 @@ import { SupabaseClientRepository } from '../../core/adapters/supabase-client.re
 import { SupabaseCollectorRepository } from '../../core/adapters/supabase-collector.repository';
 import { SupabaseDailyControlRepository } from '../../core/adapters/supabase-daily-control.repository';
 import { SupabaseLoanRepository } from '../../core/adapters/supabase-loan.repository';
+import { SupabasePossibleDuplicateRepository } from '../../core/adapters/supabase-possible-duplicate.repository';
 import { SupabaseAccessControlRepository } from '../../core/adapters/supabase-access-control.repository';
 import { permissionCanMatch } from '../auth/auth.guard';
 import { ADMIN_DASHBOARD_REPOSITORY } from '../../core/repositories/admin-dashboard.repository';
@@ -17,6 +18,7 @@ import { CLIENT_REPOSITORY } from '../../core/repositories/client.repository';
 import { COLLECTOR_REPOSITORY } from '../../core/repositories/collector.repository';
 import { DAILY_CONTROL_REPOSITORY } from '../../core/repositories/daily-control.repository';
 import { LOAN_REPOSITORY } from '../../core/repositories/loan.repository';
+import { POSSIBLE_DUPLICATE_REPOSITORY } from '../../core/repositories/possible-duplicate.repository';
 import { ACCESS_CONTROL_REPOSITORY } from '../../core/repositories/access-control.repository';
 import { AdminDashboardStore } from './dashboard/admin-dashboard.store';
 import { AnalyticsStore } from './analytics/analytics.store';
@@ -62,7 +64,11 @@ export const ADMIN_ROUTES: Routes = [
     canMatch: [permissionCanMatch],
     data: { permission: 'clients.view' },
     loadComponent: () => import('./clients/clients'),
-    providers: [ClientsStore, { provide: CLIENT_REPOSITORY, useClass: SupabaseClientRepository }],
+    providers: [
+      ClientsStore,
+      { provide: CLIENT_REPOSITORY, useClass: SupabaseClientRepository },
+      { provide: POSSIBLE_DUPLICATE_REPOSITORY, useClass: SupabasePossibleDuplicateRepository },
+    ],
   },
   {
     path: 'prestamos',

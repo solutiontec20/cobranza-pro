@@ -189,6 +189,8 @@ export interface RegisterLoanPaymentInput {
   amount: number;
   paymentMethod: LoanPaymentMethod;
   notes: string;
+  /** Id of this payment attempt: repeating it returns the payment it registered. */
+  operationId: string;
 }
 
 export interface RegisterLoanPaymentResult {

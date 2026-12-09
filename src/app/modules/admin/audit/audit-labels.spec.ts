@@ -75,6 +75,7 @@ const SYSTEM_REASONS = [
   'collector profile created',
   'Cash closure validated',
   'Cash closure resubmitted',
+  'Name capitalization normalized',
 ];
 
 describe('audit labels', () => {
@@ -98,6 +99,9 @@ describe('audit labels', () => {
   it('labels known fields in Spanish and keeps the name of unknown fields', () => {
     expect(auditFieldLabel('principal_amount')).toBe('Capital');
     expect(auditFieldLabel('collector_id')).toBe('Cobrador');
+    expect(auditFieldLabel('duplicate_confirmation_reason')).toBe(
+      'Motivo para registrarlo pese a coincidencias',
+    );
     expect(auditFieldLabel('accessRoleSlug')).toBe('Rol de acceso');
     expect(auditFieldLabel('brand_new_column')).toBe('brand_new_column');
   });
@@ -170,6 +174,9 @@ describe('audit labels', () => {
     }
     expect(auditReasonLabel('failed login attempt')).toBe('Intento de ingreso fallido');
     expect(auditReasonLabel('Cash closure resubmitted')).toBe('Cierre de caja reenviado');
+    expect(auditReasonLabel('Name capitalization normalized')).toBe(
+      'Normalización de mayúsculas en nombres',
+    );
     expect(auditReasonLabel('El cliente pagó en Yape')).toBe('El cliente pagó en Yape');
     expect(auditReasonLabel(null)).toBe('—');
     expect(auditReasonLabel('   ')).toBe('—');

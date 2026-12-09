@@ -455,6 +455,7 @@ export class SupabaseLoanRepository implements LoanRepository {
       p_amount: input.amount,
       p_payment_method: input.paymentMethod,
       p_notes: input.notes.trim() || undefined,
+      p_operation_id: input.operationId,
     });
 
     if (error) {
@@ -715,6 +716,18 @@ export class SupabaseLoanRepository implements LoanRepository {
 
     if (message.includes('Loan has no outstanding balance')) {
       return new AppError('VALIDATION', 'El préstamo no tiene saldo pendiente.', error);
+    }
+
+    // The same attempt was already registered with other data (or concurrently on another loan).
+    if (
+      message.includes('Operation id was already used for a different payment') ||
+      (this.errorCode(error) === '23505' && message.includes('payments_operation_id_unique_idx'))
+    ) {
+      return new AppError(
+        'VALIDATION',
+        'Este pago ya se registró con otros datos. Cerrá la ventana y revisá los pagos del préstamo antes de registrar otro.',
+        error,
+      );
     }
 
     if (

@@ -158,7 +158,8 @@ select has_function(
     'numeric',
     'text',
     'timestamp with time zone',
-    'text'
+    'text',
+    'uuid'
   ],
   'register_payment RPC should exist'
 );

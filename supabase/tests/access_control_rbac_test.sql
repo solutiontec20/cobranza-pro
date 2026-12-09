@@ -17,7 +17,7 @@ insert into public.profiles (id, dni, full_name, role, active) values
   ('f1000000-0000-0000-0000-000000000004', '97000004', 'RBAC Other Admin', 'admin', true);
 
 insert into public.customers (id, document_number, full_name, collector_id, created_by, active)
-values ('f2000000-0000-0000-0000-000000000001', '98000001', 'RBAC Client',
+values ('f2000000-0000-0000-0000-000000000001', '98000001', 'Rbac Client',
   'f1000000-0000-0000-0000-000000000003', 'f1000000-0000-0000-0000-000000000001', true);
 
 select set_config('test.rbac.system_role_id',
@@ -118,7 +118,7 @@ select results_eq(
   $$ select id, document_number, full_name, outstanding_amount, total_count
      from public.admin_list_clients_page(0, 10, '98000001', null) $$,
   $$ values ('f2000000-0000-0000-0000-000000000001'::uuid, '98000001'::text,
-             'RBAC Client'::text, 0.00::numeric, 1::bigint) $$,
+             'Rbac Client'::text, 0.00::numeric, 1::bigint) $$,
   'An authorized actor retains the existing filtered client-list result shape and values'
 );
 
