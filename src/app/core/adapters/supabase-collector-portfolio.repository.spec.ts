@@ -149,6 +149,7 @@ describe('SupabaseCollectorPortfolioRepository', () => {
         frequency: 'daily',
         installmentCount: 3,
         startedOn: '2026-10-17',
+        duplicateReason: '  Comparten el celular de la familia  ',
       }),
     ).resolves.toEqual({
       customerId: 'customer-3',
@@ -170,6 +171,7 @@ describe('SupabaseCollectorPortfolioRepository', () => {
       p_frequency: 'daily',
       p_installment_count: 3,
       p_started_on: '2026-10-17',
+      p_duplicate_reason: 'Comparten el celular de la familia',
     });
   });
 
@@ -178,7 +180,19 @@ describe('SupabaseCollectorPortfolioRepository', () => {
       'Only active collectors may create customers and loans',
       'Solo un cobrador activo puede registrar clientes.',
     ],
-    ['Customer document must contain 8 to 12 digits', 'El DNI debe contener entre 8 y 12 dígitos.'],
+    ['Customer document must contain 8 digits', 'El DNI debe contener 8 dígitos.'],
+    [
+      'Customer phone must contain 9 digits and start with 9',
+      'El teléfono debe contener 9 dígitos e iniciar en 9.',
+    ],
+    [
+      'Possible duplicate customer requires a confirmation reason',
+      'Hay clientes parecidos ya registrados. Revisá las coincidencias e indicá el motivo para registrarlo igual.',
+    ],
+    [
+      'Duplicate confirmation reason must contain between 5 and 500 characters',
+      'El motivo debe tener entre 5 y 500 caracteres.',
+    ],
     ['Customer address is required', 'La dirección es obligatoria.'],
     ['Principal must be greater than zero', 'El capital debe ser mayor que cero.'],
     ['Invalid installment count', 'La cantidad de cuotas no es válida.'],

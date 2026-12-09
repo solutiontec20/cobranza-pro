@@ -2,9 +2,11 @@ import { Routes } from '@angular/router';
 import { SupabaseCashClosureRepository } from '../../core/adapters/supabase-cash-closure.repository';
 import { SupabaseCollectorPortfolioRepository } from '../../core/adapters/supabase-collector-portfolio.repository';
 import { SupabaseLoanRepository } from '../../core/adapters/supabase-loan.repository';
+import { SupabasePossibleDuplicateRepository } from '../../core/adapters/supabase-possible-duplicate.repository';
 import { CASH_CLOSURE_REPOSITORY } from '../../core/repositories/cash-closure.repository';
 import { COLLECTOR_PORTFOLIO_REPOSITORY } from '../../core/repositories/collector-portfolio.repository';
 import { LOAN_REPOSITORY } from '../../core/repositories/loan.repository';
+import { POSSIBLE_DUPLICATE_REPOSITORY } from '../../core/repositories/possible-duplicate.repository';
 import { CollectorCashClosureStore } from './cash-closure/collector-cash-closure.store';
 import { CollectorLoanStore } from './client-detail/collector-loan.store';
 import { CollectionDashboardStore } from './collection-dashboard.store';
@@ -30,6 +32,9 @@ export const COLLECTOR_ROUTES: Routes = [
         path: 'clientes',
         loadComponent: () => import('./clients/clients'),
         title: 'Mis Clientes | Progreso',
+        providers: [
+          { provide: POSSIBLE_DUPLICATE_REPOSITORY, useClass: SupabasePossibleDuplicateRepository },
+        ],
       },
       {
         path: 'cliente/:id',

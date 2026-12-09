@@ -2,7 +2,11 @@ import { signal, WritableSignal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Router } from '@angular/router';
 import { CorrectionRequestChange } from '../../../core/models/correction-request.model';
-import { LoanDetail } from '../../../core/models/loan.model';
+import {
+  LoanDetail,
+  RegisterLoanPaymentInput,
+  RegisterLoanPaymentResult,
+} from '../../../core/models/loan.model';
 import {
   CORRECTION_REQUEST_REPOSITORY,
   CorrectionRequestRepository,
@@ -215,5 +219,63 @@ describe('ClientDetail', () => {
     expect(page.installmentStatusFilter()).toBe('all');
     expect(page.paymentFirst()).toBe(0);
     await vi.waitFor(() => expect(loanStore.loadDetail).toHaveBeenLastCalledWith('loan-2'));
+  });
+
+  it('sends the same operation id when a payment is retried and a new one for the next attempt', async () => {
+    const registerPayment =
+      vi.fn<(input: RegisterLoanPaymentInput) => Promise<RegisterLoanPaymentResult | null>>();
+    const confirmation: RegisterLoanPaymentResult = {
+      paymentId: 'payment-1',
+      allocatedAmount: 30,
+      remainingBalance: 90,
+      resultingLoanStatus: 'active',
+    };
+    registerPayment
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce(confirmation)
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce(confirmation);
+    Object.assign(loanStore, {
+      paying: signal(false),
+      error: signal<string | null>(null),
+      clearError: vi.fn(),
+      registerPayment,
+    });
+    loanStore.loadDetail.mockImplementation(async (loanId) => {
+      loanStore.detail.set({
+        loan: { id: loanId, status: 'active', balance: 120, installmentAmount: 30 },
+        client: { id: 'customer-1' },
+        installments: [{ outstandingAmount: 30 }],
+        payments: [],
+      } as unknown as LoanDetail);
+    });
+    const fixture = await openClient('customer-1');
+    const page = fixture.componentInstance;
+    await vi.waitFor(() => expect(page.canRegisterPayment()).toBe(true));
+
+    const submitAndSettle = async (expectedCalls: number) => {
+      page.submitPayment();
+      await vi.waitFor(() => expect(registerPayment).toHaveBeenCalledTimes(expectedCalls));
+      await new Promise((resolve) => setTimeout(resolve));
+    };
+
+    page.openPaymentModal();
+    await submitAndSettle(1); // lost: the server may or may not have registered it
+    await submitAndSettle(2); // retried in the same dialog, succeeds
+    await submitAndSettle(3); // the next payment, fails
+    page.closePaymentModal();
+    page.openPaymentModal();
+    await submitAndSettle(4);
+
+    const [failed, retried, next, reopened] = registerPayment.mock.calls.map(
+      ([input]) => input.operationId,
+    );
+    expect(failed).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+    expect(retried).toBe(failed);
+    expect(next).not.toBe(retried);
+    expect(reopened).not.toBe(next);
+    expect(registerPayment).toHaveBeenLastCalledWith(
+      expect.objectContaining({ loanId: 'loan-1', amount: 30, paymentMethod: 'cash' }),
+    );
   });
 });

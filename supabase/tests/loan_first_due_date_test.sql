@@ -207,7 +207,7 @@ set local request.jwt.claim.sub = 'a1000000-0000-0000-0000-000000000002';
 select lives_ok(
   $$
     select * from public.collector_create_customer_loan(
-      '89200003', 'Collector New Customer', null, 'Test address', null,
+      '89200033', 'Collector New Customer', null, 'Test address', null,
       120, 0, 'monthly', 2, '2026-10-01'
     )
   $$,
@@ -221,7 +221,7 @@ select is(
     select l.first_due_on
     from public.loans l
     join public.customers c on c.id = l.customer_id
-    where c.document_number = '89200003'
+    where c.document_number = '89200033'
   ),
   '2026-11-02'::date,
   'Collector customer-plus-loan monthly first due date adjusts Sunday'
@@ -233,7 +233,7 @@ select results_eq(
     from public.installments i
     join public.loans l on l.id = i.loan_id
     join public.customers c on c.id = l.customer_id
-    where c.document_number = '89200003'
+    where c.document_number = '89200033'
     order by i.installment_number
   $$,
   array['2026-11-02'::date, '2026-12-01'::date],

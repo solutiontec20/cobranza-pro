@@ -285,6 +285,7 @@ describe('SupabaseLoanRepository', () => {
         amount: 36.67,
         paymentMethod: 'cash',
         notes: ' Pago en oficina ',
+        operationId: 'operation-1',
       }),
     ).resolves.toEqual({
       paymentId: 'payment-1',
@@ -298,6 +299,7 @@ describe('SupabaseLoanRepository', () => {
       p_amount: 36.67,
       p_payment_method: 'cash',
       p_notes: 'Pago en oficina',
+      p_operation_id: 'operation-1',
     });
   });
 
@@ -308,6 +310,10 @@ describe('SupabaseLoanRepository', () => {
       'Solo se pueden registrar pagos en préstamos activos.',
     ],
     ['Loan has no outstanding balance', 'El préstamo no tiene saldo pendiente.'],
+    [
+      'Operation id was already used for a different payment',
+      'Este pago ya se registró con otros datos. Cerrá la ventana y revisá los pagos del préstamo antes de registrar otro.',
+    ],
   ])('translates the payment error %s', async (databaseMessage, expectedMessage) => {
     rpc.mockResolvedValue({
       data: null,
@@ -319,11 +325,37 @@ describe('SupabaseLoanRepository', () => {
       amount: 36.67,
       paymentMethod: 'cash',
       notes: '',
+      operationId: 'operation-1',
     });
 
     await expect(promise).rejects.toMatchObject({
       code: 'VALIDATION',
       message: expectedMessage,
+    });
+  });
+
+  it('reports a concurrent reuse of the operation id like any other reuse', async () => {
+    rpc.mockResolvedValue({
+      data: null,
+      error: {
+        code: '23505',
+        message:
+          'duplicate key value violates unique constraint "payments_operation_id_unique_idx"',
+      },
+    });
+
+    await expect(
+      repository.registerPayment({
+        loanId: 'loan-2',
+        amount: 10,
+        paymentMethod: 'cash',
+        notes: '',
+        operationId: 'operation-1',
+      }),
+    ).rejects.toMatchObject({
+      code: 'VALIDATION',
+      message:
+        'Este pago ya se registró con otros datos. Cerrá la ventana y revisá los pagos del préstamo antes de registrar otro.',
     });
   });
 

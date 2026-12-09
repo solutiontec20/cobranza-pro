@@ -11,6 +11,7 @@ import {
 import { CollectorPortfolioRepository } from '../repositories/collector-portfolio.repository';
 import { Database } from '../supabase/database.types';
 import { SUPABASE } from '../supabase/supabase-client';
+import { customerDataErrorMessage } from './customer-data-errors';
 
 type PortfolioRow = Database['public']['Functions']['collector_list_portfolio']['Returns'][number];
 type CreateClientRow =
@@ -45,6 +46,7 @@ export class SupabaseCollectorPortfolioRepository implements CollectorPortfolioR
       p_frequency: input.frequency,
       p_installment_count: input.installmentCount,
       p_started_on: input.startedOn,
+      p_duplicate_reason: input.duplicateReason?.trim() || undefined,
     });
 
     if (error) {
@@ -165,16 +167,13 @@ export class SupabaseCollectorPortfolioRepository implements CollectorPortfolioR
       );
     }
 
-    if (message.includes('Customer document must contain 8 to 12 digits')) {
-      return new AppError('VALIDATION', 'El DNI debe contener entre 8 y 12 dígitos.', error);
+    const customerDataMessage = customerDataErrorMessage(message);
+    if (customerDataMessage) {
+      return new AppError('VALIDATION', customerDataMessage, error);
     }
 
     if (message.includes('Invalid customer name')) {
       return new AppError('VALIDATION', 'Ingresá un nombre válido.', error);
-    }
-
-    if (message.includes('Customer phone must contain at most 15 digits')) {
-      return new AppError('VALIDATION', 'El teléfono solo puede contener hasta 15 dígitos.', error);
     }
 
     if (message.includes('Customer address is required')) {

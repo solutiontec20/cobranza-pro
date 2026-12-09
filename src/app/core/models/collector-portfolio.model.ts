@@ -37,6 +37,8 @@ export interface CreateCollectorClientInput {
   phone: string;
   address: string;
   notes: string;
+  /** Why the client is registered although it looks like one of the portfolio. */
+  duplicateReason?: string;
 
   principal: number;
   interestRate: number;

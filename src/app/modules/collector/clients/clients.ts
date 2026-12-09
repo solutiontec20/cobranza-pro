@@ -35,6 +35,8 @@ import { EsDate } from '../../../shared/pipes/es-date';
 import { PenCurrency } from '../../../shared/pipes/pen-currency';
 import { DigitsOnly } from '../../../shared/directives/digits-only';
 import { CollectionClientCard } from '../../../shared/ui/collection-client-card/collection-client-card';
+import { PossibleDuplicates } from '../../../shared/ui/possible-duplicates/possible-duplicates';
+import { injectPossibleDuplicateLookup } from '../../customer-duplicates/possible-duplicate-lookup';
 import { CollectionDashboardStore } from '../collection-dashboard.store';
 import { CollectionFilter, CollectionSort } from '../collection.model';
 
@@ -44,6 +46,8 @@ interface NewClientFormModel {
   phone: string;
   address: string;
   notes: string;
+  /** Why a client that looks like one of the portfolio is registered anyway. */
+  duplicateReason: string;
   principal: number;
   interestRate: number;
   frequency: LoanFrequency;
@@ -57,6 +61,7 @@ const emptyModel = (): NewClientFormModel => ({
   phone: '',
   address: '',
   notes: '',
+  duplicateReason: '',
   principal: 100,
   interestRate: 20,
   frequency: 'daily',
@@ -81,6 +86,7 @@ const emptyModel = (): NewClientFormModel => ({
     MessageModule,
     PaginatorModule,
     PenCurrency,
+    PossibleDuplicates,
     SelectModule,
     SkeletonModule,
     TagModule,
@@ -293,6 +299,44 @@ const emptyModel = (): NewClientFormModel => ({
               }}</small>
             }
           </div>
+
+          @if (possibleDuplicates.matches().length > 0) {
+            <app-possible-duplicates
+              [matches]="possibleDuplicates.matches()"
+              [canOpen]="true"
+              (open)="openExistingClient($event)"
+            />
+            @if (requiresDuplicateReason()) {
+              <div>
+                <label
+                  for="new-client-duplicate-reason"
+                  class="mb-2 block text-sm font-medium text-surface-700 dark:text-surface-200"
+                  >Motivo para registrarlo igual</label
+                >
+                <textarea
+                  id="new-client-duplicate-reason"
+                  [formField]="clientForm.duplicateReason"
+                  rows="2"
+                  aria-describedby="new-client-duplicate-reason-help"
+                  class="w-full resize-none rounded-md border border-surface-300 bg-surface-0 px-3 py-2 text-surface-950 outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 dark:border-surface-600 dark:bg-surface-950 dark:text-surface-0"
+                ></textarea>
+                <small
+                  id="new-client-duplicate-reason-help"
+                  class="mt-1 block text-surface-500 dark:text-surface-400"
+                >
+                  Si es otra persona, explicá por qué (por ejemplo, es su hermano o comparten el
+                  teléfono).
+                </small>
+                @if (
+                  clientForm.duplicateReason().touched() && clientForm.duplicateReason().invalid()
+                ) {
+                  <small class="mt-1 block text-red-600">{{
+                    clientForm.duplicateReason().errors()[0]?.message
+                  }}</small>
+                }
+              </div>
+            }
+          }
 
           <div>
             <label
@@ -517,16 +561,36 @@ export default class CollectorClients {
   ];
 
   protected readonly clientModel = signal<NewClientFormModel>(emptyModel());
+  protected readonly possibleDuplicates = injectPossibleDuplicateLookup(() => {
+    if (!this.dialogVisible()) return null;
+    const { dni, fullName, phone } = this.clientModel();
+    return { dni, fullName, phone };
+  });
+  /** An exact DNI fails on save anyway; any other match needs a reason to go ahead. */
+  protected readonly requiresDuplicateReason = computed(() =>
+    this.possibleDuplicates.matches().some((match) => !match.sameDocument),
+  );
   protected readonly clientForm = form(this.clientModel, (path) => {
     required(path.dni, { message: 'Ingresá el DNI.' });
-    pattern(path.dni, /^\d{8,12}$/, { message: 'El DNI debe contener entre 8 y 12 dígitos.' });
+    pattern(path.dni, /^\d{8}$/, { message: 'El DNI debe contener 8 dígitos.' });
     required(path.fullName, { message: 'Ingresá el nombre completo.' });
     pattern(path.fullName, /.*\S.*/, { message: 'Ingresá un nombre válido.' });
     maxLength(path.fullName, 160, { message: 'El nombre es demasiado largo.' });
-    pattern(path.phone, /^\d{0,15}$/, { message: 'El teléfono solo puede contener dígitos.' });
+    pattern(path.phone, /^(?:9\d{8})?$/, {
+      message: 'El teléfono debe contener 9 dígitos e iniciar en 9.',
+    });
     required(path.address, { message: 'Ingresá la dirección.' });
     pattern(path.address, /.*\S.*/, { message: 'Ingresá una dirección válida.' });
     maxLength(path.notes, 500, { message: 'Las observaciones no pueden superar 500 caracteres.' });
+    validate(path.duplicateReason, ({ value }) =>
+      this.requiresDuplicateReason() && value().trim().length < 5
+        ? {
+            kind: 'duplicateReason',
+            message: 'Indicá por qué es otra persona (mínimo 5 caracteres).',
+          }
+        : undefined,
+    );
+    maxLength(path.duplicateReason, 500, { message: 'El motivo no puede superar 500 caracteres.' });
     min(path.principal, 0.01, { message: 'El capital debe ser mayor que cero.' });
     min(path.interestRate, 0, { message: 'La tasa no puede ser negativa.' });
     min(path.installmentCount, 1, { message: 'Debe existir al menos una cuota.' });
@@ -605,6 +669,7 @@ export default class CollectorClients {
         phone: model.phone,
         address: model.address,
         notes: model.notes,
+        duplicateReason: this.requiresDuplicateReason() ? model.duplicateReason : '',
         principal: model.principal,
         interestRate: model.interestRate,
         frequency: model.frequency,
@@ -619,7 +684,16 @@ export default class CollectorClients {
           summary: 'Cliente registrado',
           detail: 'El cliente y su primer préstamo ya están disponibles en tu cartera.',
         });
+      } else {
+        // The database may have found a match the typing pause had not shown yet.
+        this.possibleDuplicates.refresh();
       }
     });
+  }
+
+  /** Goes to a client of the portfolio that may be this person, instead of registering it again. */
+  protected openExistingClient(clientId: string): void {
+    this.dialogVisible.set(false);
+    this.goToDetail(clientId);
   }
 }

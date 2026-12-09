@@ -29,6 +29,7 @@
 | 0.5 | 04/12/2026 | El estado de cuenta del préstamo se envía como PDF o imagen, y se abre el chat de WhatsApp del cliente cuando tiene un celular válido | Equipo TI |
 | 0.6 | 04/12/2026 | Se incorpora el historial de préstamos del cliente, con acceso a los préstamos renovados, pagados y anulados (en solo lectura para el cobrador) | Equipo TI |
 | 0.7 | 06/12/2026 | Se incorpora la instalación de Progreso en la pantalla de inicio del celular o de la computadora | Equipo TI |
+| 0.8 | 08/12/2026 | Se incorporan el aviso **¿Es este cliente?** al registrar clientes, el motivo para registrarlo igual, el reporte **Posibles duplicados** y el formato obligatorio de DNI (8 dígitos) y teléfono (9 dígitos que empiezan con 9) | Equipo TI |
 
 ### 1.2 Objetivo
 
@@ -335,13 +336,21 @@ El DNI no puede modificarse porque identifica el acceso. Un cobrador con cliente
 **Prerrequisitos:** Cobrador activo disponible.
 
 1. Abra **Clientes** y seleccione **Nuevo cliente**.
-2. Complete documento, nombre, teléfono, dirección y observaciones.
+2. Complete el DNI (8 dígitos), el nombre, el teléfono (opcional: 9 dígitos que empiezan con 9), la dirección y las observaciones.
 3. Seleccione el cobrador asignado.
-4. Confirme el registro.
-5. Para localizarlo, use la búsqueda por nombre o DNI y el filtro de cobrador.
-6. Para modificarlo, seleccione **Editar**, cambie únicamente los datos necesarios y guarde.
+4. Si aparece **¿Es este cliente?**, revise las coincidencias. El sistema avisa cuando otro cliente, de cualquier cartera, tiene el mismo nombre, el mismo teléfono o un DNI con un solo dígito distinto.
+   - Si es la misma persona, no la registre de nuevo: búsquela en la lista.
+   - Si es otra persona (por ejemplo, un familiar que comparte el teléfono), escriba el motivo en **Motivo para registrarlo igual**. El motivo queda en Auditoría.
+5. Confirme el registro.
+6. Para localizarlo, use la búsqueda por nombre o DNI y el filtro de cobrador.
+7. Para modificarlo, seleccione **Editar**, cambie únicamente los datos necesarios y guarde. Si un cliente antiguo tiene un DNI o teléfono con otro formato, corríjalo al editarlo.
 
-**Resultado esperado:** el cliente aparece en la cartera seleccionada. El sistema no envía una actualización cuando el formulario queda igual que al abrirse.
+**Resultado esperado:** el cliente aparece en la cartera seleccionada. El sistema no envía una actualización cuando el formulario queda igual que al abrirse. Los nombres se guardan con mayúscula inicial en cada palabra.
+
+**Posibles duplicados:** el botón **Posibles duplicados** de Clientes lista los pares de clientes que podrían ser la misma persona, de todas las carteras.
+- Cada par indica por qué se parecen y muestra los dos clientes con su cobrador y si tienen un préstamo activo.
+- Si el cliente nuevo se registró confirmando que era otra persona, también aparece el motivo.
+- **Buscar en Clientes** filtra la lista por el DNI de ese cliente.
 
 > **CAPTURA 6 — Registro de cliente.** Capturar el formulario vacío y el selector de cobrador. Archivo previsto: `docs/entrega/assets/manual/administrador/06-registro-cliente.png`.
 
@@ -566,10 +575,13 @@ El supervisor comparte las pantallas operativas de administración, pero **no cr
 **Prerrequisitos:** Información completa del cliente y condiciones aprobadas del préstamo.
 
 1. Abra **Mis clientes** y seleccione **Nuevo cliente**.
-2. Complete documento, nombre, teléfono, dirección y observaciones solicitadas.
-3. Complete capital, tasa, frecuencia, cantidad de cuotas y fecha del préstamo.
-4. Revise el resumen calculado y la fecha del primer cobro.
-5. Seleccione **Registrar cliente**.
+2. Complete el DNI (8 dígitos), el nombre, el teléfono (opcional: 9 dígitos que empiezan con 9), la dirección y las observaciones solicitadas.
+3. Si aparece **¿Es este cliente?**, alguien de su cartera tiene el mismo nombre, el mismo teléfono o un DNI con un solo dígito distinto.
+   - Si es la misma persona, seleccione **Ver cliente** y renueve o cree el préstamo desde su ficha.
+   - Si es otra persona, escriba el motivo en **Motivo para registrarlo igual**.
+4. Complete capital, tasa, frecuencia, cantidad de cuotas y fecha del préstamo.
+5. Revise el resumen calculado y la fecha del primer cobro.
+6. Seleccione **Registrar cliente**.
 
 **Resultado esperado:** el cliente y su primer préstamo quedan disponibles en la cartera del cobrador en una sola operación.
 
@@ -682,6 +694,8 @@ La campana informa nuevas solicitudes para administradores y supervisores, y res
 | Sesión vencida o acceso no autorizado | La sesión perdió vigencia o el rol no permite la operación | Inicie sesión nuevamente; si persiste, contacte a soporte |
 | Error de conexión | No se pudo comunicar con el servicio | Verifique Internet y reintente; no duplique pagos o cierres |
 | Cliente con préstamo vigente | La regla permite un solo préstamo activo | Abra el préstamo actual o use renovación cuando corresponda |
+| Hay clientes parecidos ya registrados | Otro cliente tiene el mismo nombre, el mismo teléfono o un DNI con un dígito distinto | Revise **¿Es este cliente?**; si es otra persona, escriba el motivo para registrarlo igual |
+| Este pago ya se registró con otros datos | Un reintento del mismo pago llegó con otro monto o medio de pago | Cierre la ventana y revise los pagos del préstamo antes de registrar otro |
 | Cliente restringido por atraso | Supera cinco días acumulados de atraso | Registre los pagos pendientes; el estado se regulariza automáticamente |
 | Cierre con diferencia | Lo entregado no coincide con lo esperado | Revise movimientos y escriba una observación antes de enviar o validar |
 | Operación de día validado no permitida | El día financiero ya fue cerrado | No intente modificarlo; escale el caso con evidencia a soporte |

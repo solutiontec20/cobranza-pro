@@ -278,6 +278,7 @@ describe('LoansStore', () => {
         amount: 36.67,
         paymentMethod: 'cash',
         notes: 'Pago en oficina',
+        operationId: 'operation-1',
       }),
     ).resolves.toEqual(paymentResult);
 
@@ -286,6 +287,7 @@ describe('LoansStore', () => {
       amount: 36.67,
       paymentMethod: 'cash',
       notes: 'Pago en oficina',
+      operationId: 'operation-1',
     });
     expect(repository.listPage).toHaveBeenCalledOnce();
     expect(repository.listAvailableClients).toHaveBeenCalledOnce();
@@ -309,6 +311,7 @@ describe('LoansStore', () => {
         amount: 36.67,
         paymentMethod: 'cash',
         notes: '',
+        operationId: 'operation-2',
       }),
     ).resolves.toEqual(paymentResult);
 
