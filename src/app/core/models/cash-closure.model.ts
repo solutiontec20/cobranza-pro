@@ -11,6 +11,10 @@ export type CashAllowanceRequestStatus = 'pending' | 'approved' | 'rejected';
  * `public.collector_cash_day_breakdown`. All amounts are always >= 0; signs
  * are applied by `calculateExpectedCash` (see
  * `core/calculations/cash-closure-calculations.ts`), not here.
+ *
+ * A reversal belongs to the cash day of the movement it reverses unless that day was already
+ * validated; then it is booked on the day of the void. The `sameDay*` amounts are the reversals
+ * of movements of this same day, so `total - sameDay` is the adjustment of validated days.
  */
 export interface CashDayBreakdown {
   collectorId: string;
@@ -21,8 +25,14 @@ export interface CashDayBreakdown {
   yapeCollectedAmount: number;
   plinCollectedAmount: number;
   transferCollectedAmount: number;
+  /** Every cash payment void booked on this day. */
   voidedCashAmount: number;
+  sameDayVoidedCashAmount: number;
+  sameDayVoidedDigitalAmount: number;
   loanDisbursementAmount: number;
+  /** Every voided loan booked on this day: it gives back its disbursed cash. */
+  loanVoidAmount: number;
+  sameDayLoanVoidAmount: number;
   operatingExpenseAmount: number;
 }
 

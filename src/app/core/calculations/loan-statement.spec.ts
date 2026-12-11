@@ -106,6 +106,7 @@ const detail = (overrides: Partial<LoanDetail> = {}): LoanDetail => ({
       paymentMethod: 'plin',
     }),
   ],
+  lifecycle: { previousLoanId: null, closedAt: null, closeReason: null, voidReversal: null },
   ...overrides,
 });
 

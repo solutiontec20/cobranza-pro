@@ -129,10 +129,11 @@ La aplicación es una solución web adaptable a móvil y escritorio. Supabase pr
 | Editar un préstamo ya registrado | Sí | Sí | No; debe solicitar corrección |
 | Registrar pagos | Sí | Sí | Sí, para su cartera |
 | Anular/corregir pagos directamente | Según flujo aprobado | Según flujo aprobado | No; debe solicitar corrección |
+| Anular un préstamo sin pagos vigentes | Sí | No | No; debe solicitar corrección |
 | Consultar control diario global | Sí | Sí | No |
 | Registrar su cierre de caja | Según operación | Según operación | Sí |
 | Validar cierres | Sí | Sí | No |
-| Aprobar/rechazar solicitudes | Sí | Sí | No |
+| Aprobar/rechazar solicitudes | Sí | Sí, salvo aprobar la anulación de un préstamo | No |
 | Exportar reportes globales | Sí | Sí | No |
 
 > La seguridad efectiva no depende solo de ocultar opciones en pantalla: las reglas se aplican en la base de datos y en las funciones autorizadas.

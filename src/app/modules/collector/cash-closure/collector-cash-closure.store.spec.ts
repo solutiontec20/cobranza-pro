@@ -23,7 +23,11 @@ const breakdown: CashDayBreakdown = {
   plinCollectedAmount: 0,
   transferCollectedAmount: 0,
   voidedCashAmount: 0,
+  sameDayVoidedCashAmount: 0,
+  sameDayVoidedDigitalAmount: 0,
   loanDisbursementAmount: 600,
+  loanVoidAmount: 0,
+  sameDayLoanVoidAmount: 0,
   operatingExpenseAmount: 50,
 };
 

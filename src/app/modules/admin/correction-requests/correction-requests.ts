@@ -304,15 +304,21 @@ interface ResolutionTarget {
                         <i class="pi pi-pencil"></i> Revisar edición
                       </button>
                     } @else if (request.requestType === 'void_loan') {
-                      <button
-                        pButton
-                        type="button"
-                        severity="danger"
-                        size="small"
-                        (click)="openResolution(request, 'void_loan')"
-                      >
-                        <i class="pi pi-ban"></i> Anular préstamo
-                      </button>
+                      @if (access.can('loans.void')) {
+                        <button
+                          pButton
+                          type="button"
+                          severity="danger"
+                          size="small"
+                          (click)="openResolution(request, 'void_loan')"
+                        >
+                          <i class="pi pi-ban"></i> Anular préstamo
+                        </button>
+                      } @else {
+                        <span class="self-center text-xs text-surface-500 dark:text-surface-400">
+                          Aprobarla requiere el permiso «Anular préstamos».
+                        </span>
+                      }
                     } @else {
                       <button
                         pButton

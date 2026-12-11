@@ -81,6 +81,7 @@ function statementFor(installmentCount: number, paymentCount: number, overdue = 
     },
     installments: installments(installmentCount, overdue),
     payments: payments(paymentCount),
+    lifecycle: { previousLoanId: null, closedAt: null, closeReason: null, voidReversal: null },
   };
   return buildLoanStatement(detail, ISSUED_AT);
 }

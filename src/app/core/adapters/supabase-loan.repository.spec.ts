@@ -1,4 +1,5 @@
 import { TestBed } from '@angular/core/testing';
+import { currentLimaDate } from '../calculations/date-time';
 import { SUPABASE } from '../supabase/supabase-client';
 import { SupabaseLoanRepository } from './supabase-loan.repository';
 
@@ -303,6 +304,36 @@ describe('SupabaseLoanRepository', () => {
     });
   });
 
+  it('sends a past payment date at noon in Lima and leaves today to the server clock', async () => {
+    rpc.mockResolvedValue({
+      data: [
+        {
+          payment_id: 'payment-1',
+          allocated_amount: 70,
+          remaining_balance: 1820,
+          resulting_loan_status: 'active',
+        },
+      ],
+      error: null,
+    });
+    const input = {
+      loanId: 'loan-1',
+      amount: 70,
+      paymentMethod: 'cash' as const,
+      notes: '',
+      operationId: 'operation-1',
+    };
+
+    await repository.registerPayment({ ...input, paidOn: '2026-01-15' });
+    expect(rpc).toHaveBeenLastCalledWith(
+      'register_payment',
+      expect.objectContaining({ p_paid_at: '2026-01-15T17:00:00.000Z' }),
+    );
+
+    await repository.registerPayment({ ...input, paidOn: currentLimaDate() });
+    expect(rpc.mock.lastCall?.[1]?.p_paid_at).toBeUndefined();
+  });
+
   it.each([
     ['Payment exceeds outstanding loan balance', 'El monto no puede superar el saldo pendiente.'],
     [
@@ -313,6 +344,15 @@ describe('SupabaseLoanRepository', () => {
     [
       'Operation id was already used for a different payment',
       'Este pago ya se registró con otros datos. Cerrá la ventana y revisá los pagos del préstamo antes de registrar otro.',
+    ],
+    ['Payment date cannot be in the future', 'La fecha del pago no puede ser posterior a hoy.'],
+    [
+      'Payment date cannot be before the loan start date',
+      'La fecha del pago no puede ser anterior al inicio del préstamo.',
+    ],
+    [
+      'Cannot register cash movements once the cash closure has been validated',
+      'El cierre de caja de ese día ya fue validado y no admite más movimientos.',
     ],
   ])('translates the payment error %s', async (databaseMessage, expectedMessage) => {
     rpc.mockResolvedValue({
@@ -411,6 +451,199 @@ describe('SupabaseLoanRepository', () => {
     ).rejects.toMatchObject({
       code: 'VALIDATION',
       message: 'Todos los pagos seleccionados deben estar vigentes y pertenecer al préstamo.',
+    });
+  });
+
+  it('voids a loan with its trimmed reason and maps what it gave back and reopened', async () => {
+    rpc.mockResolvedValue({
+      data: [
+        {
+          loan_id: 'loan-2',
+          reversed_amount: 140,
+          reopened_loan_id: 'loan-1',
+          reopened_loan_status: 'active',
+          closed_request_count: 1,
+        },
+      ],
+      error: null,
+    });
+
+    await expect(
+      repository.voidLoan({ loanId: 'loan-2', reason: ' Renovación registrada por error ' }),
+    ).resolves.toEqual({
+      loanId: 'loan-2',
+      reversedAmount: 140,
+      reopenedLoanId: 'loan-1',
+      reopenedLoanStatus: 'active',
+      closedRequestCount: 1,
+    });
+    expect(rpc).toHaveBeenCalledWith('admin_void_loan', {
+      p_loan_id: 'loan-2',
+      p_reason: 'Renovación registrada por error',
+    });
+  });
+
+  it('asks to void the payments first when the loan still has posted payments', async () => {
+    rpc.mockResolvedValue({
+      data: null,
+      error: { code: '22023', message: 'Loans with posted payments cannot be voided' },
+    });
+
+    await expect(
+      repository.voidLoan({ loanId: 'loan-1', reason: 'Préstamo registrado por error' }),
+    ).rejects.toMatchObject({
+      code: 'VALIDATION',
+      message: 'El préstamo tiene pagos vigentes. Anulá primero los pagos y después el préstamo.',
+    });
+  });
+
+  it('opens a voided loan, whose schedule was superseded, without a balance', async () => {
+    const movementFilters: unknown[][] = [];
+    const tables: Record<string, unknown> = {
+      loans: {
+        select: () => ({
+          eq: () => ({
+            single: () =>
+              Promise.resolve({
+                data: {
+                  id: 'loan-2',
+                  customer_id: 'customer-1',
+                  principal_amount: 200,
+                  interest_rate_percent: 20,
+                  total_amount: 240,
+                  installment_count: 6,
+                  frequency: 'daily',
+                  started_on: '2026-12-10',
+                  status: 'voided',
+                  created_at: '2026-12-10T15:00:00Z',
+                  previous_loan_id: 'loan-1',
+                  closed_at: '2026-12-11T16:00:00Z',
+                  close_reason: 'Renovación registrada por error',
+                  customer: {
+                    id: 'customer-1',
+                    document_number: '45678912',
+                    full_name: 'María Quispe',
+                    phone: null,
+                    address: null,
+                    notes: null,
+                    collector_id: 'collector-1',
+                    collector: { id: 'collector-1', full_name: 'Rosa Cobradora' },
+                  },
+                },
+                error: null,
+              }),
+          }),
+        }),
+      },
+      installment_balances: {
+        select: () => ({ eq: () => ({ order: () => Promise.resolve({ data: [], error: null }) }) }),
+      },
+      payments: {
+        select: () => ({ eq: () => ({ order: () => Promise.resolve({ data: [], error: null }) }) }),
+      },
+      cash_movements: {
+        select: () => {
+          const query = {
+            eq: (...filter: unknown[]) => {
+              movementFilters.push(filter);
+              return query;
+            },
+            order: () => query,
+            limit: () => query,
+            maybeSingle: () =>
+              Promise.resolve({
+                data: {
+                  amount: 140,
+                  business_date: '2026-12-10',
+                  collector: { full_name: 'Rosa Cobradora' },
+                },
+                error: null,
+              }),
+          };
+          return query;
+        },
+      },
+    };
+    const byTable = (table: string) => tables[table];
+    from
+      .mockImplementationOnce(byTable)
+      .mockImplementationOnce(byTable)
+      .mockImplementationOnce(byTable)
+      .mockImplementationOnce(byTable);
+
+    const detail = await repository.getDetail('loan-2');
+
+    expect(detail.installments).toEqual([]);
+    expect(detail.loan).toMatchObject({ status: 'voided', balance: 0, installmentAmount: 40 });
+    expect(movementFilters).toEqual([
+      ['loan_id', 'loan-2'],
+      ['movement_type', 'loan_void'],
+      ['direction', 'inflow'],
+    ]);
+    expect(detail.lifecycle).toEqual({
+      previousLoanId: 'loan-1',
+      closedAt: '2026-12-11T16:00:00Z',
+      closeReason: 'Renovación registrada por error',
+      voidReversal: { amount: 140, businessDate: '2026-12-10', collectorName: 'Rosa Cobradora' },
+    });
+  });
+
+  it('previews a void from the ledger: the cash, its day, and the renewed loan it reopens', async () => {
+    rpc.mockResolvedValue({
+      data: [
+        {
+          loan_id: 'loan-2',
+          reversed_amount: '140.00',
+          cash_collector_name: 'Rosa Cobradora',
+          disbursed_on: '2026-12-09',
+          cash_business_date: '2026-12-11',
+          previous_loan_id: 'loan-1',
+          previous_loan_outstanding: '60.00',
+          pending_request_count: 2,
+        },
+      ],
+      error: null,
+    });
+
+    await expect(repository.getVoidLoanPreview('loan-2')).resolves.toEqual({
+      loanId: 'loan-2',
+      reversedAmount: 140,
+      cashCollectorName: 'Rosa Cobradora',
+      disbursedOn: '2026-12-09',
+      cashBusinessDate: '2026-12-11',
+      previousLoanId: 'loan-1',
+      previousLoanOutstanding: 60,
+      pendingRequestCount: 2,
+    });
+    expect(rpc).toHaveBeenCalledWith('admin_void_loan_preview', { p_loan_id: 'loan-2' });
+  });
+
+  it('previews no cash and no renewal for a loan the ledger never paid out', async () => {
+    rpc.mockResolvedValue({
+      data: [
+        {
+          loan_id: 'loan-3',
+          reversed_amount: '0.00',
+          cash_collector_name: null,
+          disbursed_on: null,
+          cash_business_date: null,
+          previous_loan_id: null,
+          previous_loan_outstanding: null,
+          pending_request_count: 0,
+        },
+      ],
+      error: null,
+    });
+
+    await expect(repository.getVoidLoanPreview('loan-3')).resolves.toEqual({
+      loanId: 'loan-3',
+      reversedAmount: 0,
+      cashCollectorName: null,
+      disbursedOn: null,
+      cashBusinessDate: null,
+      previousLoanId: null,
+      previousLoanOutstanding: null,
+      pendingRequestCount: 0,
     });
   });
 

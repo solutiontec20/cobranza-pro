@@ -15,6 +15,7 @@ import {
   maxLength,
   min,
   required,
+  schema,
   submit,
   validate,
 } from '@angular/forms/signals';
@@ -35,6 +36,7 @@ import {
   buildClientLoanHistory,
   ClientLoanHistoryRow,
 } from '../../../../core/calculations/client-loan-history';
+import { currentLimaDate, formatEsDate } from '../../../../core/calculations/date-time';
 import {
   filterInstallments,
   filterPayments,
@@ -45,6 +47,7 @@ import {
   PaymentStatusFilter,
 } from '../../../../core/calculations/loan-detail-filtering';
 import { newOperationId } from '../../../../core/calculations/operation-id';
+import { roundMoney } from '../../../../core/calculations/money';
 import {
   LoanFrequency,
   LoanInstallmentStatus,
@@ -53,15 +56,17 @@ import {
   LoanStatus,
   RegisterLoanPaymentResult,
   RenewLoanResult,
+  VoidLoanResult,
 } from '../../../../core/models/loan.model';
 import {
+  LOAN_VOID_REASON_OPTIONS,
   PAYMENT_VOID_REASON_OPTIONS,
   resolveVoidReason,
   VoidReasonCode,
 } from '../../../../core/models/void-reason.model';
 import { EsDate } from '../../../../shared/pipes/es-date';
 import { AccessControlService } from '../../../../core/services/access-control.service';
-import { PenCurrency } from '../../../../shared/pipes/pen-currency';
+import { formatPen, PenCurrency } from '../../../../shared/pipes/pen-currency';
 import { ClientLoanHistory } from '../../../../shared/ui/client-loan-history/client-loan-history';
 import { LoanStatementActions } from '../../../../shared/ui/loan-statement-actions/loan-statement-actions';
 import { ClientLoanHistoryStore } from '../../../loan-history/client-loan-history.store';
@@ -93,6 +98,8 @@ interface LoanEditModel {
 interface PaymentFormModel {
   amount: number;
   paymentMethod: LoanPaymentMethod;
+  /** Lima business date the money was received (`YYYY-MM-DD`). */
+  paidOn: string;
   notes: string;
 }
 
@@ -104,10 +111,21 @@ interface RenewFormModel {
   startedOn: string;
 }
 
-interface VoidPaymentModel {
+interface VoidReasonModel {
   reasonCode: VoidReasonCode | '';
   customReason: string;
 }
+
+/** Shared by the payment and loan void dialogs. */
+const voidReasonSchema = schema<VoidReasonModel>((path) => {
+  required(path.reasonCode, { message: 'Seleccioná un motivo.' });
+  maxLength(path.customReason, 1000, { message: 'El motivo no puede superar 1000 caracteres.' });
+  validate(path.customReason, ({ valueOf }) =>
+    valueOf(path.reasonCode) === 'other' && valueOf(path.customReason).trim().length < 5
+      ? { kind: 'required', message: 'Explicá el motivo en al menos 5 caracteres.' }
+      : undefined,
+  );
+});
 
 type TagSeverity = 'success' | 'warn' | 'danger' | 'secondary' | 'info';
 
@@ -121,9 +139,10 @@ const emptyEditModel = (): LoanEditModel => ({
   customReason: '',
 });
 
-const emptyPaymentModel = (amount = 0): PaymentFormModel => ({
+const emptyPaymentModel = (amount = 0, paidOn = ''): PaymentFormModel => ({
   amount,
   paymentMethod: 'cash',
+  paidOn,
   notes: '',
 });
 
@@ -278,9 +297,13 @@ export default class LoanDetailPage implements OnChanges {
   /** Sent with every attempt of the open payment dialog, so a retry never pays twice. */
   private paymentOperationId = newOperationId();
   protected readonly paymentModel = signal<PaymentFormModel>(emptyPaymentModel());
+  /** Lima date when the payment dialog opened: a payment cannot be dated after it. */
+  protected readonly paymentMaxDate = signal(currentLimaDate());
   protected readonly paymentForm = form(this.paymentModel, (path) => {
     min(path.amount, 0.01, { message: 'El monto debe ser mayor que cero.' });
     required(path.paymentMethod, { message: 'Selecciona el medio de pago.' });
+    required(path.paidOn, { message: 'Selecciona la fecha del pago.' });
+    validate(path.paidOn, ({ valueOf }) => this.paymentDateError(valueOf(path.paidOn)));
     maxLength(path.notes, 500, { message: 'La observación no puede superar 500 caracteres.' });
   });
   protected readonly voidPaymentTarget = linkedSignal<string, LoanPaymentRecord | null>({
@@ -297,18 +320,34 @@ export default class LoanDetailPage implements OnChanges {
   protected readonly voidPaymentDialogHeader = computed(() =>
     this.bulkVoidDialogVisible() ? 'Anular pagos seleccionados' : 'Anular pago',
   );
-  protected readonly voidPaymentModel = signal<VoidPaymentModel>({
+  protected readonly voidPaymentModel = signal<VoidReasonModel>({
     reasonCode: '',
     customReason: '',
   });
-  protected readonly voidPaymentForm = form(this.voidPaymentModel, (path) => {
-    required(path.reasonCode, { message: 'Seleccioná un motivo.' });
-    maxLength(path.customReason, 1000, { message: 'El motivo no puede superar 1000 caracteres.' });
-    validate(path.customReason, ({ valueOf }) =>
-      valueOf(path.reasonCode) === 'other' && valueOf(path.customReason).trim().length < 5
-        ? { kind: 'required', message: 'Explicá el motivo en al menos 5 caracteres.' }
-        : undefined,
-    );
+  protected readonly voidPaymentForm = form(this.voidPaymentModel, voidReasonSchema);
+  protected readonly voidLoanReasonOptions = LOAN_VOID_REASON_OPTIONS;
+  protected readonly voidLoanDialogVisible = linkedSignal({
+    source: this.loanId,
+    computation: () => false,
+  });
+  protected readonly voidLoanModel = signal<VoidReasonModel>({ reasonCode: '', customReason: '' });
+  protected readonly voidLoanForm = form(this.voidLoanModel, voidReasonSchema);
+  protected readonly postedPaymentsAmount = computed(() =>
+    roundMoney(this.postedPayments().reduce((sum, payment) => sum + payment.amount, 0)),
+  );
+  /** What voiding this loan would do, as computed by the database when the dialog opened. */
+  protected readonly voidLoanPreview = computed(() => {
+    const preview = this.store.voidLoanPreview();
+    return preview && preview.loanId === this.detail()?.loan.id ? preview : null;
+  });
+  protected readonly voidLoanCashDayNote = computed(() => {
+    const preview = this.voidLoanPreview();
+    if (!preview?.cashBusinessDate) return null;
+
+    const cashDay = `Se registra en la caja del ${formatEsDate(preview.cashBusinessDate)}`;
+    return preview.disbursedOn && preview.disbursedOn !== preview.cashBusinessDate
+      ? `${cashDay}, porque el ${formatEsDate(preview.disbursedOn)} ya tiene el cierre validado.`
+      : `${cashDay}.`;
   });
   protected readonly editModel = signal<LoanEditModel>(emptyEditModel());
   private readonly editBaseline = signal<Pick<
@@ -377,7 +416,10 @@ export default class LoanDetailPage implements OnChanges {
     return calculateLoanPaymentSummary(detail?.loan.totalAmount ?? 0, detail?.payments ?? []);
   });
   protected readonly totalPaid = computed(() => this.paymentSummary().paidAmount);
-  protected readonly remainingBalance = computed(() => this.paymentSummary().remainingBalance);
+  /** A voided loan owes nothing: its payments were voided before it. */
+  protected readonly remainingBalance = computed(() =>
+    this.detail()?.loan.status === 'voided' ? 0 : this.paymentSummary().remainingBalance,
+  );
   protected readonly paidPercentage = computed(() => {
     const loan = this.detail()?.loan;
     if (!loan || loan.totalAmount <= 0) return 0;
@@ -557,7 +599,9 @@ export default class LoanDetailPage implements OnChanges {
     this.editing.set(false);
     this.store.clearError();
     this.paymentResult.set(null);
-    this.paymentModel.set(emptyPaymentModel(Math.min(suggestedAmount, balance)));
+    const today = currentLimaDate();
+    this.paymentMaxDate.set(today);
+    this.paymentModel.set(emptyPaymentModel(Math.min(suggestedAmount, balance), today));
     this.paymentForm().reset();
     this.paymentOperationId = newOperationId();
     this.paymentDialogVisible.set(true);
@@ -582,6 +626,23 @@ export default class LoanDetailPage implements OnChanges {
     this.paymentModel.update((model) => ({ ...model, amount }));
   }
 
+  /** A payment is dated between the loan start and today, both in Lima (`YYYY-MM-DD`). */
+  private paymentDateError(paidOn: string) {
+    if (!paidOn) return undefined;
+
+    if (paidOn > this.paymentMaxDate()) {
+      return { kind: 'futureDate', message: 'La fecha del pago no puede ser posterior a hoy.' };
+    }
+
+    const startedOn = this.detail()?.loan.startedOn;
+    return startedOn && paidOn < startedOn
+      ? {
+          kind: 'beforeLoanStart',
+          message: 'La fecha del pago no puede ser anterior al inicio del préstamo.',
+        }
+      : undefined;
+  }
+
   protected submitPayment(): void {
     if (!this.paymentAmountIsValid()) return;
 
@@ -591,6 +652,7 @@ export default class LoanDetailPage implements OnChanges {
         loanId: this.loanId(),
         amount: model.amount,
         paymentMethod: model.paymentMethod,
+        paidOn: model.paidOn,
         notes: model.notes.trim(),
         operationId: this.paymentOperationId,
       });
@@ -713,6 +775,84 @@ export default class LoanDetailPage implements OnChanges {
         });
       }
     });
+  }
+
+  protected openVoidLoanDialog(): void {
+    const detail = this.detail();
+    if (detail?.loan.status !== 'active') return;
+    this.store.clearError();
+    this.voidLoanModel.set({ reasonCode: '', customReason: '' });
+    this.voidLoanForm().reset();
+    this.voidLoanDialogVisible.set(true);
+    // With posted payments the dialog only offers to void them first.
+    if (this.postedPayments().length === 0) void this.store.loadVoidLoanPreview(detail.loan.id);
+  }
+
+  protected closeVoidLoanDialog(): void {
+    if (this.store.voidingLoan()) return;
+    this.voidLoanDialogVisible.set(false);
+    this.store.clearError();
+  }
+
+  /** Posted payments block the loan void: opens the bulk void with all of them selected. */
+  protected voidPaymentsFirst(): void {
+    this.voidLoanDialogVisible.set(false);
+    this.setAllPostedPaymentsSelected(true);
+    this.openBulkVoidPaymentDialog();
+  }
+
+  protected submitVoidLoan(): void {
+    const detail = this.detail();
+    const preview = this.voidLoanPreview();
+    if (
+      !detail ||
+      !preview ||
+      detail.loan.status !== 'active' ||
+      this.postedPayments().length > 0
+    ) {
+      return;
+    }
+
+    void submit(this.voidLoanForm, async () => {
+      const model = this.voidLoanModel();
+      const reason = resolveVoidReason(model.reasonCode, model.customReason);
+      if (!reason) return;
+
+      const result = await this.store.voidLoan({ loanId: detail.loan.id, reason });
+      if (!result) return;
+
+      this.voidLoanDialogVisible.set(false);
+      this.loanHistory.reload();
+      this.messageService.add({
+        severity: 'success',
+        summary: 'Préstamo anulado',
+        detail: this.voidLoanSummary(result, preview.cashCollectorName),
+        life: 6000,
+      });
+    });
+  }
+
+  private voidLoanSummary(result: VoidLoanResult, cashCollectorName: string | null): string {
+    const parts: string[] = [];
+    if (result.reversedAmount > 0) {
+      const cashBox = cashCollectorName
+        ? `la caja de ${cashCollectorName}`
+        : 'la caja del cobrador';
+      parts.push(`${formatPen(result.reversedAmount)} volvieron a ${cashBox}.`);
+    }
+    if (result.reopenedLoanStatus) {
+      parts.push(
+        `El préstamo anterior volvió a quedar ${result.reopenedLoanStatus === 'active' ? 'activo' : 'pagado'}.`,
+      );
+    }
+    if (result.closedRequestCount > 0) {
+      parts.push(
+        result.closedRequestCount === 1
+          ? 'Se cerró 1 solicitud pendiente del préstamo.'
+          : `Se cerraron ${result.closedRequestCount} solicitudes pendientes del préstamo.`,
+      );
+    }
+    return parts.join(' ') || 'El préstamo quedó anulado y auditado.';
   }
 
   protected saveChanges(): void {

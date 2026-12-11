@@ -6,7 +6,8 @@ describe('SupabaseCollectorPortfolioRepository', () => {
   const maybeSingle = vi.fn();
   const limit = vi.fn(() => ({ maybeSingle }));
   const order = vi.fn(() => ({ limit }));
-  const eq = vi.fn(() => ({ order }));
+  const neq = vi.fn(() => ({ order }));
+  const eq = vi.fn(() => ({ neq }));
   const select = vi.fn(() => ({ eq }));
   const from = vi.fn<(table: string) => unknown>(() => ({ select }));
   const rpc = vi.fn();
@@ -245,11 +246,12 @@ describe('SupabaseCollectorPortfolioRepository', () => {
     });
   });
 
-  it('finds the most recent loan id for a customer', async () => {
+  it('finds the most recent loan id for a customer, skipping voided loans', async () => {
     maybeSingle.mockResolvedValue({ data: { id: 'loan-9' }, error: null });
 
     await expect(repository.findLatestLoanId('customer-9')).resolves.toBe('loan-9');
     expect(eq).toHaveBeenCalledWith('customer_id', 'customer-9');
+    expect(neq).toHaveBeenCalledWith('status', 'voided');
     expect(order).toHaveBeenCalledWith('created_at', { ascending: false });
     expect(limit).toHaveBeenCalledWith(1);
   });

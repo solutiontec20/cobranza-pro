@@ -69,10 +69,13 @@ export class SupabaseCollectorPortfolioRepository implements CollectorPortfolioR
   }
 
   async findLatestLoanId(customerId: string): Promise<string | null> {
+    // A voided loan is not the client's loan: skipping it keeps "Crear préstamo" and renewal
+    // available on the client page.
     const { data, error } = await this.supabase
       .from('loans')
       .select('id')
       .eq('customer_id', customerId)
+      .neq('status', 'voided')
       .order('created_at', { ascending: false })
       .limit(1)
       .maybeSingle();

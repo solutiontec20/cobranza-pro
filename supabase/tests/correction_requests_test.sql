@@ -17,7 +17,7 @@ select set_config(
 
 create extension if not exists pgtap with schema extensions;
 
-select plan(77);
+select plan(78);
 
 insert into auth.users (id, email)
 values
@@ -477,6 +477,19 @@ select lives_ok(
 );
 
 set local request.jwt.claim.sub = '91000000-0000-0000-0000-000000000005';
+select throws_ok(
+  $$
+    select * from public.resolve_void_loan_request(
+      (select cr.id from public.correction_requests cr join public.loans l on l.id = cr.loan_id where cr.request_type = 'void_loan' and l.customer_id = '92000000-0000-0000-0000-000000000003'),
+      'Confirmed loan registration error'
+    )
+  $$,
+  '42501',
+  'Required access permission is missing',
+  'A supervisor without loans.void cannot approve a loan void'
+);
+
+set local request.jwt.claim.sub = '91000000-0000-0000-0000-000000000004';
 select lives_ok(
   $$
     select * from public.resolve_void_loan_request(
@@ -484,7 +497,7 @@ select lives_ok(
       'Confirmed loan registration error'
     )
   $$,
-  'A supervisor can void an unpaid loan and close its request atomically'
+  'An administrator can void an unpaid loan and close its request atomically'
 );
 
 reset role;
@@ -525,7 +538,7 @@ select ok(
     join public.loans l on l.id = al.row_id
     where al.table_name = 'loans'
       and l.customer_id = '92000000-0000-0000-0000-000000000003'
-      and al.actor_user_id = '91000000-0000-0000-0000-000000000005'
+      and al.actor_user_id = '91000000-0000-0000-0000-000000000004'
       and al.reason = 'Confirmed loan registration error'
       and al.old_data ->> 'status' = 'active'
       and al.new_data ->> 'status' = 'voided'
@@ -540,8 +553,8 @@ select results_eq(
     where cr.request_type = 'void_loan'
       and l.customer_id = '92000000-0000-0000-0000-000000000003'
   $$,
-  $$ values ('resolved'::text, '91000000-0000-0000-0000-000000000005'::uuid) $$,
-  'Loan void request records the supervisor who resolved it'
+  $$ values ('resolved'::text, '91000000-0000-0000-0000-000000000004'::uuid) $$,
+  'Loan void request records the administrator who resolved it'
 );
 
 set local role authenticated;

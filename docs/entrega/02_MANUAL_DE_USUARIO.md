@@ -30,6 +30,8 @@
 | 0.6 | 04/12/2026 | Se incorpora el historial de préstamos del cliente, con acceso a los préstamos renovados, pagados y anulados (en solo lectura para el cobrador) | Equipo TI |
 | 0.7 | 06/12/2026 | Se incorpora la instalación de Progreso en la pantalla de inicio del celular o de la computadora | Equipo TI |
 | 0.8 | 08/12/2026 | Se incorporan el aviso **¿Es este cliente?** al registrar clientes, el motivo para registrarlo igual, el reporte **Posibles duplicados** y el formato obligatorio de DNI (8 dígitos) y teléfono (9 dígitos que empiezan con 9) | Equipo TI |
+| 0.9 | 10/12/2026 | Se incorporan la **Fecha del pago** al registrar pagos desde la administración, la anulación descontada en la caja del día del pago y el cierre de caja con montos netos de anulaciones | Equipo TI |
+| 0.10 | 11/12/2026 | Se incorpora la anulación directa de un préstamo desde su detalle, reservada al administrador, que reactiva el préstamo anterior al anular una renovación y cierra sus solicitudes pendientes. Aprobar una solicitud de anulación de préstamo también queda reservado al administrador | Equipo TI |
 
 ### 1.2 Objetivo
 
@@ -97,10 +99,11 @@ Los administradores y supervisores no tienen restricción horaria. La aplicació
 | Crear préstamos | Sí | Sí | Sí, en su cartera |
 | Editar una operación financiera directamente | Sí | Sí | No; envía una solicitud |
 | Registrar pagos | Sí | Sí | Sí, en su cartera |
-| Revisar solicitudes de corrección | Sí | Sí | No |
+| Revisar solicitudes de corrección | Sí | Sí, salvo aprobar la anulación de un préstamo | No |
 | Consultar y exportar control diario global | Sí | Sí | No |
 | Consultar Analíticas | Sí | Sí | No |
 | Anular uno o varios pagos de un préstamo | Sí | Sí | No; envía una solicitud |
+| Anular un préstamo sin pagos vigentes | Solo con el rol de administrador del sistema | No | No; envía una solicitud |
 | Crear roles, asignarlos y cambiar el horario de cobradores | Solo con el rol de administrador del sistema | No; solo consulta | No |
 | Validar cierres de caja | Sí | Sí | No |
 | Enviar su propio cierre | No aplica | No aplica | Sí |
@@ -372,26 +375,36 @@ El DNI no puede modificarse porque identifica el acceso. Un cobrador con cliente
 
 > **CAPTURA 7 — Nuevo préstamo.** Capturar el formulario con valores ficticios y el resumen calculado, antes de confirmar. Archivo previsto: `docs/entrega/assets/manual/administrador/07-nuevo-prestamo.png`.
 
-### ADM-05 — Registrar un pago, editar o renovar un préstamo
+### ADM-05 — Registrar un pago, editar, renovar o anular un préstamo
 
 **Rol:** Administrador.  
 **Objetivo:** Ejecutar operaciones autorizadas sobre un préstamo.  
 **Prerrequisitos:** Préstamo localizado en su pantalla de detalle.
 
-1. Para cobrar, seleccione **Registrar pago**, indique monto, medio de pago y observación, y confirme.
+1. Para cobrar, seleccione **Registrar pago**, indique monto, medio de pago, fecha del pago y observación, y confirme. La fecha es hoy por defecto. Si el cliente pagó otro día, elija ese día: el cobro cuenta en la caja de esa fecha. No se aceptan fechas futuras, anteriores al inicio del préstamo ni días cuyo cierre de caja ya fue validado.
 2. Verifique el monto aplicado y el nuevo saldo mostrado por el sistema.
 3. Para corregir datos del préstamo, seleccione **Editar préstamo**, cambie los campos permitidos, elija una justificación y guarde. La edición solo se bloquea mientras exista al menos un pago vigente; si todos los pagos fueron anulados, el préstamo vuelve a ser editable (el historial anulado se conserva).
-4. Para anular un pago, ubíquelo en el historial, seleccione **Anular pago**, elija el motivo y confirme. La fila original se conserva con su estado.
+4. Para anular un pago, ubíquelo en el historial, seleccione **Anular pago**, elija el motivo y confirme. La fila original se conserva con su estado. La anulación se descuenta de la caja del día en que se registró el pago; si ese día ya tiene el cierre validado, se descuenta en la caja del día de la anulación como **Ajuste de días validados**.
 5. Para anular varios pagos del mismo préstamo a la vez, marque la casilla de cada pago (o **Seleccionar todos los pagos vigentes**), revise el contador, el total y cuántos pagos quedarán vigentes, y seleccione **Anular seleccionados**. Escriba un motivo único y confirme. El máximo es de **100 pagos por operación** y la operación es atómica: se anulan todos o ninguno.
 6. Para renovar, seleccione **Renovar préstamo**, complete las nuevas condiciones y revise el resumen antes de confirmar. El sistema incorpora el saldo pendiente cuando corresponde.
+7. Para anular un préstamo registrado por error, seleccione **Anular préstamo**. Esta opción solo aparece para el administrador con el rol de administrador del sistema. Si el préstamo tiene pagos vigentes, el sistema lo indica y ofrece **Anular los pagos primero**, que abre la anulación de todos ellos (paso 5); después vuelva a seleccionar **Anular préstamo**. Revise lo que el sistema calcula antes de confirmar: cuánto vuelve, a la caja de qué cobrador y en qué día, cómo queda el préstamo anterior si es una renovación y qué solicitudes pendientes se cerrarán. Elija el motivo y confirme.
 
 **Resultado esperado:** saldos, cronograma y estado se actualizan de manera trazable; ninguna corrección borra el historial financiero. Si se anulan todos los pagos de un préstamo que estaba pagado, este vuelve a estar activo con su saldo completo.
 
-> **CAPTURA 8 — Detalle de préstamo.** Capturar el resumen, cronograma y acciones Registrar pago, Renovar y Editar. Archivo previsto: `docs/entrega/assets/manual/administrador/08-detalle-prestamo.png`.
+Un préstamo anulado tampoco se borra:
+
+- Queda **Anulado** con su fecha y motivo, y su cronograma se da de baja.
+- El desembolso vuelve a la caja del cobrador que lo entregó, en el día en que lo entregó. Si ese día ya tiene el cierre validado, vuelve a la caja del día de la anulación. Un préstamo que no entregó efectivo (una renovación que solo refinanció el saldo) no devuelve nada.
+- Si era una renovación, el préstamo anterior vuelve a quedar activo con su saldo, o pagado si no tenía saldo. Si no lo era, el cliente queda sin préstamo activo y puede recibir uno nuevo.
+- Las solicitudes pendientes de ese préstamo se cierran solas, y el cobrador ve la respuesta en su campana.
+
+> **CAPTURA 8 — Detalle de préstamo.** Capturar el resumen, cronograma y acciones Registrar pago, Renovar, Editar y Anular préstamo. Archivo previsto: `docs/entrega/assets/manual/administrador/08-detalle-prestamo.png`.
 
 > **CAPTURA 19 — Selección múltiple de pagos.** Capturar el historial con varios pagos marcados y la barra con contador, total, pagos que quedarán vigentes y botón Anular seleccionados. Archivo previsto: `docs/entrega/assets/manual/administrador/19-seleccion-multiple-pagos.png`.
 
 > **CAPTURA 20 — Anulación de pagos seleccionados.** Capturar el diálogo con el campo de motivo y el botón Anular pagos seleccionados. Archivo previsto: `docs/entrega/assets/manual/administrador/20-anular-pagos-seleccionados.png`.
+
+> **CAPTURA 30 — Anular préstamo.** Capturar el diálogo Anular préstamo de una renovación sin pagos, con el monto que vuelve a la caja, el estado del préstamo anterior y el motivo elegido. Archivo previsto: `docs/entrega/assets/manual/administrador/30-anular-prestamo.png`.
 
 ### ADM-06 — Resolver solicitudes de corrección
 
@@ -403,7 +416,7 @@ El DNI no puede modificarse porque identifica el acceso. Un cobrador con cliente
 2. Filtre por estado o tipo, o busque por cliente, DNI o cobrador.
 3. Lea el motivo y seleccione **Ver préstamo** para contrastar el registro.
 4. Para una edición, seleccione **Revisar edición**, complete los valores aprobados y una justificación.
-5. Para una anulación, seleccione **Anular préstamo** o **Anular pago**, según el tipo, y registre el motivo.
+5. Para una anulación, seleccione **Anular préstamo** o **Anular pago**, según el tipo, y registre el motivo. Aprobar la anulación de un préstamo requiere el rol de administrador del sistema y que el préstamo no tenga pagos vigentes; si los tiene, anúlelos primero desde el detalle del préstamo (**ADM-05**).
 6. Si no corresponde, seleccione **Rechazar** y deje una explicación clara.
 7. Confirme la resolución una sola vez y espere el mensaje final.
 
@@ -438,7 +451,7 @@ El DNI no puede modificarse porque identifica el acceso. Un cobrador con cliente
 1. Abra **Cierre de caja** y seleccione la fecha.
 2. Seleccione un cobrador.
 3. Si corresponde, registre la apertura del día.
-4. Revise cobranza, desembolsos, viáticos y gastos.
+4. Revise cobranza, desembolsos, viáticos y gastos. Los montos ya descuentan los pagos y préstamos anulados de ese día (nota **Anulados**). Si aparece **Ajuste de días validados**, corresponde a anulaciones de días cuyo cierre ya estaba validado.
 5. Apruebe o rechace solicitudes pendientes de viático o gasto. Para rechazar, registre el motivo.
 6. Cuando el cobrador haya enviado su cierre, compare esperado, entregado y diferencia.
 7. Seleccione **Validar cierre**, agregue la observación necesaria y confirme.
@@ -527,7 +540,7 @@ El supervisor comparte las pantallas operativas de administración, pero **no cr
 1. Revise el **Dashboard** y abra una cartera desde **Ver cartera**.
 2. Consulte Clientes y Préstamos con sus filtros, y la pantalla **Analíticas** siguiendo **ADM-09**.
 3. Registre clientes, préstamos o pagos solo cuando la operación haya sido autorizada por el negocio.
-4. Para una edición, anulación (individual o múltiple) o renovación, siga el procedimiento **ADM-05** y registre siempre la justificación.
+4. Para una edición, anulación de pagos (individual o múltiple) o renovación, siga el procedimiento **ADM-05** y registre siempre la justificación. La anulación de un préstamo la realiza el administrador.
 5. No modifique la asignación de cartera ni gestione credenciales. En **Roles y permisos** solo puede consultar; los cambios los realiza el administrador del sistema.
 
 **Resultado esperado:** la operación queda registrada con el usuario supervisor y la cartera conserva su asignación autorizada.
@@ -540,7 +553,7 @@ El supervisor comparte las pantallas operativas de administración, pero **no cr
 **Objetivo:** Ejecutar el control operativo diario.  
 **Prerrequisitos:** Solicitudes o cierres pendientes.
 
-1. Revise la campana y la pantalla **Solicitudes**; aplique el procedimiento **ADM-06**.
+1. Revise la campana y la pantalla **Solicitudes**; aplique el procedimiento **ADM-06**. Las solicitudes de anulación de un préstamo solo puede aprobarlas el administrador.
 2. Consulte **Control diario** y exporte únicamente la información necesaria, siguiendo **ADM-07**.
 3. Revise viáticos, gastos y cierres en **Cierre de caja**, siguiendo **ADM-08**.
 4. Registre motivos concretos; no use textos genéricos que impidan una revisión posterior.
@@ -658,7 +671,7 @@ El supervisor comparte las pantallas operativas de administración, pero **no cr
 **Objetivo:** Informar movimientos del día y declarar el efectivo entregado.  
 **Prerrequisitos:** Jornada abierta y cierre todavía no enviado.
 
-1. Abra **Cierre de caja** y revise el efectivo esperado y el detalle del día.
+1. Abra **Cierre de caja** y revise el efectivo esperado y el detalle del día. Lo cobrado ya descuenta los pagos anulados de ese día.
 2. Para un viático, seleccione **Solicitar viático**, indique monto y justificación, y envíe. Solo puede existir una solicitud pendiente a la vez.
 3. Para un gasto operativo, seleccione **Solicitar gasto**, elija la categoría, indique monto y descripción, y envíe.
 4. Consulte si las solicitudes están pendientes, aprobadas o rechazadas. Lea el motivo si fueron rechazadas.
@@ -730,6 +743,9 @@ Revise los filtros. Para un cobrador, el cliente debe pertenecer a su cartera. S
 **¿Se puede borrar un pago equivocado?**  
 No. El pago se anula mediante un flujo trazable. El cobrador envía una solicitud; el administrador o supervisor la revisa.
 
+**¿Se puede borrar un préstamo registrado por error?**  
+No. El administrador lo anula desde su detalle (**ADM-05**), después de anular sus pagos vigentes. El préstamo queda en el historial como Anulado y el desembolso vuelve a la caja del cobrador.
+
 **¿Por qué no puedo renovar?**  
 El cliente puede tener una restricción por atraso, una operación pendiente o condiciones que impiden la renovación. Revise el mensaje mostrado en su ficha.
 
@@ -778,7 +794,7 @@ Indique fecha y hora, rol, módulo, acción realizada, mensaje exacto y una capt
 | Utilidad neta | Interés cobrado menos gastos operativos aprobados en el período |
 | Por cobrar | Suma de las cuotas que vencen dentro del período elegido en Analíticas |
 | Pendiente del período | Parte del Por cobrar que no se había cobrado al último día del período |
-| Anulación | Reversión trazable de un pago que conserva el registro original y su motivo |
+| Anulación | Reversión trazable de un pago o de un préstamo que conserva el registro original y su motivo |
 
 ---
 
@@ -800,6 +816,7 @@ Indique fecha y hora, rol, módulo, acción realizada, mensaje exacto y una capt
 - [ ] Crea un cobrador y explica el manejo seguro del PIN temporal.
 - [ ] Registra un cliente y un préstamo.
 - [ ] Registra y anula un pago con motivo, y anula varios pagos a la vez.
+- [ ] Anula un préstamo registrado por error y explica qué pasa con la caja y con el préstamo anterior de una renovación.
 - [ ] Resuelve una solicitud de corrección.
 - [ ] Exporta el Control diario con filtros.
 - [ ] Consulta Analíticas por período y por cobrador.
@@ -861,6 +878,7 @@ Todas las capturas deben usar datos ficticios, ocultar PIN y evitar nombres o do
 | 27 | Administrador | Historial de préstamos del cliente | 1440 × 900 | `docs/entrega/assets/manual/general/27-historial-prestamos-admin.png` |
 | 28 | General | Menú de Chrome con Instalar aplicación e ícono en la pantalla de inicio | 360 × 800 | `docs/entrega/assets/manual/general/28-instalar-android.png` |
 | 29 | General | Menú Compartir de Safari con Agregar a pantalla de inicio | 393 × 852 | `docs/entrega/assets/manual/general/29-instalar-iphone.png` |
+| 30 | Administrador | Diálogo Anular préstamo de una renovación sin pagos | 1440 × 900 | `docs/entrega/assets/manual/administrador/30-anular-prestamo.png` |
 
 ### Criterios de aceptación de las capturas
 

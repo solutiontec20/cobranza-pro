@@ -37,6 +37,7 @@ import { ToastModule } from 'primeng/toast';
 import {
   buildClientLoanHistory,
   ClientLoanHistoryRow,
+  currentClientLoanId,
 } from '../../../core/calculations/client-loan-history';
 import {
   filterInstallments,
@@ -214,10 +215,10 @@ export default class ClientDetail implements OnChanges {
   readonly loanHistoryRows = computed(() =>
     buildClientLoanHistory(this.loanHistory.loans(), this.loan()),
   );
-  /** The newest loan is the one the regular client page works with. */
+  /** The client's current loan opens on the regular client page; the others, read-only. */
   protected readonly loanHistoryLink = (row: ClientLoanHistoryRow): string[] | null => {
     if (row.viewing) return null;
-    return row.id === this.loanHistory.loans()[0]?.id
+    return row.id === currentClientLoanId(this.loanHistory.loans())
       ? ['/cobrador/cliente', this.id()]
       : ['/cobrador/cliente', this.id(), 'prestamo', row.id];
   };

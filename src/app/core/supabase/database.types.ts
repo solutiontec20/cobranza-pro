@@ -858,9 +858,13 @@ export type Database = {
           cash_collected_amount: number | null;
           collector_id: string | null;
           loan_disbursement_amount: number | null;
+          loan_void_amount: number | null;
           opening_amount: number | null;
           operating_expense_amount: number | null;
           plin_collected_amount: number | null;
+          same_day_loan_void_amount: number | null;
+          same_day_voided_cash_amount: number | null;
+          same_day_voided_digital_amount: number | null;
           transfer_collected_amount: number | null;
           voided_cash_amount: number | null;
           yape_collected_amount: number | null;
@@ -1301,6 +1305,29 @@ export type Database = {
           started_on: string;
           status: Database['public']['Enums']['loan_status'];
           total_amount: number;
+        }[];
+      };
+      admin_void_loan: {
+        Args: { p_loan_id: string; p_reason: string };
+        Returns: {
+          closed_request_count: number;
+          loan_id: string;
+          reopened_loan_id: string;
+          reopened_loan_status: Database['public']['Enums']['loan_status'];
+          reversed_amount: number;
+        }[];
+      };
+      admin_void_loan_preview: {
+        Args: { p_loan_id: string };
+        Returns: {
+          cash_business_date: string;
+          cash_collector_name: string;
+          disbursed_on: string;
+          loan_id: string;
+          pending_request_count: number;
+          previous_loan_id: string;
+          previous_loan_outstanding: number;
+          reversed_amount: number;
         }[];
       };
       collector_create_customer_loan: {

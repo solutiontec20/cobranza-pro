@@ -6,6 +6,7 @@ import {
   LoanListItem,
   RegisterLoanPaymentResult,
   RenewLoanResult,
+  VoidLoanPreview,
 } from '../../../core/models/loan.model';
 import { LOAN_REPOSITORY, LoanRepository } from '../../../core/repositories/loan.repository';
 import { calculateLoanPaymentSummary, calculateLoanSummary, firstDueOn } from './loan-calculations';
@@ -71,6 +72,7 @@ const detail: LoanDetail = {
   },
   installments: schedule,
   payments: [],
+  lifecycle: { previousLoanId: null, closedAt: null, closeReason: null, voidReversal: null },
 };
 
 describe('LoansStore', () => {
@@ -86,6 +88,8 @@ describe('LoansStore', () => {
     registerPayment: ReturnType<typeof vi.fn<LoanRepository['registerPayment']>>;
     voidPayment: ReturnType<typeof vi.fn<LoanRepository['voidPayment']>>;
     voidPaymentsBulk: ReturnType<typeof vi.fn<LoanRepository['voidPaymentsBulk']>>;
+    getVoidLoanPreview: ReturnType<typeof vi.fn<LoanRepository['getVoidLoanPreview']>>;
+    voidLoan: ReturnType<typeof vi.fn<LoanRepository['voidLoan']>>;
     renew: ReturnType<typeof vi.fn<LoanRepository['renew']>>;
   };
 
@@ -104,6 +108,8 @@ describe('LoansStore', () => {
       registerPayment: vi.fn<LoanRepository['registerPayment']>(),
       voidPayment: vi.fn<LoanRepository['voidPayment']>(),
       voidPaymentsBulk: vi.fn<LoanRepository['voidPaymentsBulk']>(),
+      getVoidLoanPreview: vi.fn<LoanRepository['getVoidLoanPreview']>(),
+      voidLoan: vi.fn<LoanRepository['voidLoan']>(),
       renew: vi.fn<LoanRepository['renew']>(),
     };
     TestBed.configureTestingModule({
@@ -435,6 +441,88 @@ describe('LoansStore', () => {
     expect(store.error()).toBe(
       'Todos los pagos seleccionados deben estar vigentes y pertenecer al préstamo.',
     );
+  });
+
+  it('keeps the void preview of the loan opened last when an older one answers late', async () => {
+    const previewFor = (loanId: string): VoidLoanPreview => ({
+      loanId,
+      reversedAmount: 100,
+      cashCollectorName: 'María Quispe',
+      disbursedOn: '2026-12-10',
+      cashBusinessDate: '2026-12-10',
+      previousLoanId: null,
+      previousLoanOutstanding: null,
+      pendingRequestCount: 0,
+    });
+    let answerFirst!: (preview: VoidLoanPreview) => void;
+    repository.getVoidLoanPreview
+      .mockImplementationOnce(() => new Promise((resolve) => (answerFirst = resolve)))
+      .mockResolvedValueOnce(previewFor('loan-2'));
+
+    const first = store.loadVoidLoanPreview('loan-1');
+    await store.loadVoidLoanPreview('loan-2');
+    answerFirst(previewFor('loan-1'));
+    await first;
+
+    expect(store.voidLoanPreview()?.loanId).toBe('loan-2');
+    expect(store.loadingVoidLoanPreview()).toBe(false);
+  });
+
+  it('reports why the void preview could not be loaded', async () => {
+    repository.getVoidLoanPreview.mockRejectedValue(
+      new AppError('AUTH_UNAUTHORIZED', 'No tenés permisos para realizar esta acción.'),
+    );
+
+    await store.loadVoidLoanPreview(loan.id);
+
+    expect(store.voidLoanPreview()).toBeNull();
+    expect(store.error()).toBe('No tenés permisos para realizar esta acción.');
+    expect(store.loadingVoidLoanPreview()).toBe(false);
+  });
+
+  it('voids a loan and refreshes the list, the clients that can borrow again and the detail', async () => {
+    const result = {
+      loanId: loan.id,
+      reversedAmount: 100,
+      reopenedLoanId: null,
+      reopenedLoanStatus: null,
+      closedRequestCount: 1,
+    };
+    repository.voidLoan.mockResolvedValue(result);
+
+    await expect(
+      store.voidLoan({ loanId: loan.id, reason: 'Préstamo registrado por error' }),
+    ).resolves.toEqual(result);
+
+    expect(repository.voidLoan).toHaveBeenCalledWith({
+      loanId: loan.id,
+      reason: 'Préstamo registrado por error',
+    });
+    expect(repository.listPage).toHaveBeenCalledOnce();
+    expect(repository.listAvailableClients).toHaveBeenCalledOnce();
+    expect(repository.getDetail).toHaveBeenCalledWith(loan.id);
+    expect(store.selectedDetail()).toEqual(detail);
+    expect(store.voidingLoan()).toBe(false);
+  });
+
+  it('keeps the loan as it was when the void is rejected', async () => {
+    repository.voidLoan.mockRejectedValue(
+      new AppError(
+        'VALIDATION',
+        'El préstamo tiene pagos vigentes. Anulá primero los pagos y después el préstamo.',
+      ),
+    );
+
+    await expect(
+      store.voidLoan({ loanId: loan.id, reason: 'Préstamo registrado por error' }),
+    ).resolves.toBeNull();
+
+    expect(repository.listPage).not.toHaveBeenCalled();
+    expect(repository.getDetail).not.toHaveBeenCalled();
+    expect(store.error()).toBe(
+      'El préstamo tiene pagos vigentes. Anulá primero los pagos y después el préstamo.',
+    );
+    expect(store.voidingLoan()).toBe(false);
   });
 
   it('renews a loan and refreshes the complete server state with the new loan id', async () => {

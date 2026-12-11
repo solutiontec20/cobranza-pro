@@ -92,7 +92,7 @@ const emptyModel = (): NewClientFormModel => ({
     TagModule,
   ],
   template: `
-    <div class="mx-auto flex w-full max-w-6xl flex-col gap-6 p-4 sm:p-6 lg:p-8">
+    <div class="mx-auto flex w-full max-w-6xl flex-col gap-6 py-4 sm:p-6 lg:p-8">
       <header class="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <h1
@@ -118,7 +118,7 @@ const emptyModel = (): NewClientFormModel => ({
         <p-message severity="error" styleClass="w-full" role="alert">{{ store.error() }}</p-message>
       }
 
-      <div class="grid gap-3 md:grid-cols-[minmax(0,1fr)_12rem_12rem]">
+      <div class="grid grid-cols-1 gap-3 md:grid-cols-[minmax(0,1fr)_12rem_12rem]">
         <label
           class="flex flex-col gap-1 text-sm font-medium text-surface-700 dark:text-surface-200"
         >
@@ -166,13 +166,17 @@ const emptyModel = (): NewClientFormModel => ({
       </div>
 
       @if (store.loading()) {
-        <div class="grid gap-3 lg:grid-cols-2" aria-label="Cargando clientes" aria-live="polite">
+        <div
+          class="grid grid-cols-1 gap-3 lg:grid-cols-2"
+          aria-label="Cargando clientes"
+          aria-live="polite"
+        >
           @for (row of loadingRows; track row) {
             <p-skeleton height="11rem" borderRadius="0.75rem" />
           }
         </div>
       } @else if (store.filteredClients().length > 0) {
-        <div class="grid gap-3 lg:grid-cols-2">
+        <div class="grid grid-cols-1 gap-3 lg:grid-cols-2">
           @for (client of visibleClients(); track client.id) {
             <app-collection-client-card
               [client]="client"

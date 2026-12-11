@@ -16,8 +16,11 @@ import {
   RenewLoanInput,
   RenewLoanResult,
   UpdateLoanInput,
+  VoidLoanInput,
   VoidLoanPaymentInput,
   VoidLoanPaymentResult,
+  VoidLoanPreview,
+  VoidLoanResult,
 } from '../models/loan.model';
 
 export interface LoanRepository {
@@ -43,6 +46,12 @@ export interface LoanRepository {
   voidPayment(input: VoidLoanPaymentInput): Promise<VoidLoanPaymentResult>;
 
   voidPaymentsBulk(input: BulkVoidLoanPaymentsInput): Promise<BulkVoidLoanPaymentsResult>;
+
+  /** What voiding the loan would do, read from the ledger, for the confirmation dialog. */
+  getVoidLoanPreview(loanId: string): Promise<VoidLoanPreview>;
+
+  /** Voids an active loan without payments; a renewal also reopens the loan it replaced. */
+  voidLoan(input: VoidLoanInput): Promise<VoidLoanResult>;
 
   renew(input: RenewLoanInput): Promise<RenewLoanResult>;
 }
