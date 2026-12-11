@@ -35,6 +35,7 @@ import {
   buildClientLoanHistory,
   ClientLoanHistoryRow,
 } from '../../../../core/calculations/client-loan-history';
+import { currentLimaDate } from '../../../../core/calculations/date-time';
 import {
   filterInstallments,
   filterPayments,
@@ -93,6 +94,8 @@ interface LoanEditModel {
 interface PaymentFormModel {
   amount: number;
   paymentMethod: LoanPaymentMethod;
+  /** Lima business date the money was received (`YYYY-MM-DD`). */
+  paidOn: string;
   notes: string;
 }
 
@@ -121,9 +124,10 @@ const emptyEditModel = (): LoanEditModel => ({
   customReason: '',
 });
 
-const emptyPaymentModel = (amount = 0): PaymentFormModel => ({
+const emptyPaymentModel = (amount = 0, paidOn = ''): PaymentFormModel => ({
   amount,
   paymentMethod: 'cash',
+  paidOn,
   notes: '',
 });
 
@@ -278,9 +282,13 @@ export default class LoanDetailPage implements OnChanges {
   /** Sent with every attempt of the open payment dialog, so a retry never pays twice. */
   private paymentOperationId = newOperationId();
   protected readonly paymentModel = signal<PaymentFormModel>(emptyPaymentModel());
+  /** Lima date when the payment dialog opened: a payment cannot be dated after it. */
+  protected readonly paymentMaxDate = signal(currentLimaDate());
   protected readonly paymentForm = form(this.paymentModel, (path) => {
     min(path.amount, 0.01, { message: 'El monto debe ser mayor que cero.' });
     required(path.paymentMethod, { message: 'Selecciona el medio de pago.' });
+    required(path.paidOn, { message: 'Selecciona la fecha del pago.' });
+    validate(path.paidOn, ({ valueOf }) => this.paymentDateError(valueOf(path.paidOn)));
     maxLength(path.notes, 500, { message: 'La observación no puede superar 500 caracteres.' });
   });
   protected readonly voidPaymentTarget = linkedSignal<string, LoanPaymentRecord | null>({
@@ -557,7 +565,9 @@ export default class LoanDetailPage implements OnChanges {
     this.editing.set(false);
     this.store.clearError();
     this.paymentResult.set(null);
-    this.paymentModel.set(emptyPaymentModel(Math.min(suggestedAmount, balance)));
+    const today = currentLimaDate();
+    this.paymentMaxDate.set(today);
+    this.paymentModel.set(emptyPaymentModel(Math.min(suggestedAmount, balance), today));
     this.paymentForm().reset();
     this.paymentOperationId = newOperationId();
     this.paymentDialogVisible.set(true);
@@ -582,6 +592,23 @@ export default class LoanDetailPage implements OnChanges {
     this.paymentModel.update((model) => ({ ...model, amount }));
   }
 
+  /** A payment is dated between the loan start and today, both in Lima (`YYYY-MM-DD`). */
+  private paymentDateError(paidOn: string) {
+    if (!paidOn) return undefined;
+
+    if (paidOn > this.paymentMaxDate()) {
+      return { kind: 'futureDate', message: 'La fecha del pago no puede ser posterior a hoy.' };
+    }
+
+    const startedOn = this.detail()?.loan.startedOn;
+    return startedOn && paidOn < startedOn
+      ? {
+          kind: 'beforeLoanStart',
+          message: 'La fecha del pago no puede ser anterior al inicio del préstamo.',
+        }
+      : undefined;
+  }
+
   protected submitPayment(): void {
     if (!this.paymentAmountIsValid()) return;
 
@@ -591,6 +618,7 @@ export default class LoanDetailPage implements OnChanges {
         loanId: this.loanId(),
         amount: model.amount,
         paymentMethod: model.paymentMethod,
+        paidOn: model.paidOn,
         notes: model.notes.trim(),
         operationId: this.paymentOperationId,
       });

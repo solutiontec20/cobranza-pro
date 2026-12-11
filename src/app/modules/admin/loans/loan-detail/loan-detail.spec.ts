@@ -2,6 +2,7 @@ import { signal, WritableSignal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Router } from '@angular/router';
 import { MessageService } from 'primeng/api';
+import { currentLimaDate } from '../../../../core/calculations/date-time';
 import {
   LoanDetail,
   RegisterLoanPaymentInput,
@@ -122,6 +123,46 @@ describe('LoanDetailPage', () => {
     expect(reopened).not.toBe(next);
     expect(registerPayment).toHaveBeenLastCalledWith(
       expect.objectContaining({ loanId: 'loan-1', amount: 30, paymentMethod: 'cash' }),
+    );
+  });
+
+  it('dates a payment today and sends the earlier day the administrator chooses', async () => {
+    selectedDetail.set({
+      loan: {
+        id: 'loan-1',
+        status: 'active',
+        totalAmount: 120,
+        installmentAmount: 30,
+        startedOn: '2026-01-10',
+      },
+      client: { id: 'customer-1' },
+      installments: [{ outstandingAmount: 30 }],
+      payments: [],
+    } as unknown as LoanDetail);
+    registerPayment.mockResolvedValue({
+      paymentId: 'payment-1',
+      allocatedAmount: 30,
+      remainingBalance: 90,
+      resultingLoanStatus: 'active',
+    });
+    const fixture = TestBed.createComponent(LoanDetailPage);
+    const page = fixture.componentInstance;
+    fixture.componentRef.setInput('loanId', 'loan-1');
+    await fixture.whenStable();
+
+    page['openPaymentDialog']();
+    expect(page['paymentModel']().paidOn).toBe(currentLimaDate());
+
+    page['paymentModel'].update((model) => ({ ...model, paidOn: '2026-01-09' }));
+    page['submitPayment']();
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(registerPayment).not.toHaveBeenCalled();
+
+    page['paymentModel'].update((model) => ({ ...model, paidOn: '2026-01-12' }));
+    page['submitPayment']();
+    await vi.waitFor(() => expect(registerPayment).toHaveBeenCalledTimes(1));
+    expect(registerPayment).toHaveBeenLastCalledWith(
+      expect.objectContaining({ loanId: 'loan-1', paidOn: '2026-01-12' }),
     );
   });
 });

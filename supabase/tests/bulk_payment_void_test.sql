@@ -130,6 +130,8 @@ from generate_series(1, 2) as schedule(installment_number);
 set local role authenticated;
 set local request.jwt.claim.sub = 'a1000000-0000-0000-0000-000000000002';
 
+-- Payments are dated today: the loans start today, and a past payment date
+-- cannot be earlier than the loan start.
 do $block$
 declare
   payment_number integer;
@@ -139,7 +141,7 @@ begin
       'c1000000-0000-0000-0000-000000000001',
       5,
       'cash',
-      '2026-11-23 12:00:00-05'::timestamptz + make_interval(secs => payment_number),
+      transaction_timestamp() - interval '1 minute' + make_interval(secs => payment_number),
       'Bulk payment ' || lpad(payment_number::text, 2, '0')
     );
   end loop;
@@ -149,7 +151,7 @@ begin
       'c1000000-0000-0000-0000-000000000002',
       5,
       'cash',
-      '2026-11-23 13:00:00-05'::timestamptz + make_interval(secs => payment_number),
+      transaction_timestamp() - interval '1 minute' + make_interval(secs => 30 + payment_number),
       'Rollback payment ' || payment_number
     );
   end loop;
@@ -158,7 +160,7 @@ begin
     'c1000000-0000-0000-0000-000000000003',
     5,
     'cash',
-    '2026-11-23 14:00:00-05'::timestamptz,
+    transaction_timestamp() - interval '1 minute' + make_interval(secs => 40),
     'Other loan payment'
   );
 end

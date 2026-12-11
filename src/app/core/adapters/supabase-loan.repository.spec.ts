@@ -1,4 +1,5 @@
 import { TestBed } from '@angular/core/testing';
+import { currentLimaDate } from '../calculations/date-time';
 import { SUPABASE } from '../supabase/supabase-client';
 import { SupabaseLoanRepository } from './supabase-loan.repository';
 
@@ -303,6 +304,36 @@ describe('SupabaseLoanRepository', () => {
     });
   });
 
+  it('sends a past payment date at noon in Lima and leaves today to the server clock', async () => {
+    rpc.mockResolvedValue({
+      data: [
+        {
+          payment_id: 'payment-1',
+          allocated_amount: 70,
+          remaining_balance: 1820,
+          resulting_loan_status: 'active',
+        },
+      ],
+      error: null,
+    });
+    const input = {
+      loanId: 'loan-1',
+      amount: 70,
+      paymentMethod: 'cash' as const,
+      notes: '',
+      operationId: 'operation-1',
+    };
+
+    await repository.registerPayment({ ...input, paidOn: '2026-01-15' });
+    expect(rpc).toHaveBeenLastCalledWith(
+      'register_payment',
+      expect.objectContaining({ p_paid_at: '2026-01-15T17:00:00.000Z' }),
+    );
+
+    await repository.registerPayment({ ...input, paidOn: currentLimaDate() });
+    expect(rpc.mock.lastCall?.[1]?.p_paid_at).toBeUndefined();
+  });
+
   it.each([
     ['Payment exceeds outstanding loan balance', 'El monto no puede superar el saldo pendiente.'],
     [
@@ -313,6 +344,15 @@ describe('SupabaseLoanRepository', () => {
     [
       'Operation id was already used for a different payment',
       'Este pago ya se registró con otros datos. Cerrá la ventana y revisá los pagos del préstamo antes de registrar otro.',
+    ],
+    ['Payment date cannot be in the future', 'La fecha del pago no puede ser posterior a hoy.'],
+    [
+      'Payment date cannot be before the loan start date',
+      'La fecha del pago no puede ser anterior al inicio del préstamo.',
+    ],
+    [
+      'Cannot register cash movements once the cash closure has been validated',
+      'El cierre de caja de ese día ya fue validado y no admite más movimientos.',
     ],
   ])('translates the payment error %s', async (databaseMessage, expectedMessage) => {
     rpc.mockResolvedValue({

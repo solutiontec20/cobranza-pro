@@ -260,6 +260,7 @@ const SYSTEM_REASON_LABELS: Labels = {
   'Cash closure validated': 'Cierre de caja validado',
   'Cash closure resubmitted': 'Cierre de caja reenviado',
   'Name capitalization normalized': 'Normalización de mayúsculas en nombres',
+  'Void reversal moved to the original cash day': 'Anulación trasladada al día original de caja',
 };
 
 /** Spanish label of an action code; an unknown code reads as plain words. */

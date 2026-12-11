@@ -858,9 +858,13 @@ export type Database = {
           cash_collected_amount: number | null;
           collector_id: string | null;
           loan_disbursement_amount: number | null;
+          loan_void_amount: number | null;
           opening_amount: number | null;
           operating_expense_amount: number | null;
           plin_collected_amount: number | null;
+          same_day_loan_void_amount: number | null;
+          same_day_voided_cash_amount: number | null;
+          same_day_voided_digital_amount: number | null;
           transfer_collected_amount: number | null;
           voided_cash_amount: number | null;
           yape_collected_amount: number | null;

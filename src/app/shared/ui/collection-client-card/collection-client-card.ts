@@ -7,10 +7,10 @@ import { PenCurrency } from '../../pipes/pen-currency';
 @Component({
   selector: 'app-collection-client-card',
   imports: [ButtonDirective, PenCurrency, TagModule],
-  host: { class: 'block' },
+  host: { class: 'block min-w-0' },
   template: `
     <article
-      class="overflow-hidden rounded-xl border border-surface-200 bg-surface-0 shadow-sm dark:border-surface-700 dark:bg-surface-900"
+      class="@container overflow-hidden rounded-xl border border-surface-200 bg-surface-0 shadow-sm dark:border-surface-700 dark:bg-surface-900"
       [class.border-l-4]="client().risk !== 'current' && client().risk !== 'paid'"
       [class.border-l-yellow-500]="client().risk === 'warning'"
       [class.border-l-orange-500]="client().risk === 'late'"
@@ -19,7 +19,7 @@ import { PenCurrency } from '../../pipes/pen-currency';
       <div class="p-4 sm:p-5">
         <header class="flex items-start justify-between gap-3">
           <div class="min-w-0">
-            <h3 class="m-0 truncate text-lg font-semibold text-surface-950 dark:text-surface-0">
+            <h3 class="m-0 line-clamp-2 text-lg font-semibold break-words text-surface-950 dark:text-surface-0">
               {{ client().fullName }}
             </h3>
             <p class="mt-1 mb-0 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-surface-500 dark:text-surface-400">
@@ -38,23 +38,24 @@ import { PenCurrency } from '../../pipes/pen-currency';
           </div>
         </header>
 
-        <dl class="mt-4 grid grid-cols-3 divide-x divide-surface-200 rounded-lg bg-surface-50 py-3 dark:divide-surface-700 dark:bg-surface-800/70">
-          <div class="px-3">
+        <!-- Rows when the card is narrow, three columns once each amount fits its cell. -->
+        <dl class="mt-4 grid grid-cols-1 divide-y divide-surface-200 rounded-lg bg-surface-50 py-1 @sm:grid-cols-3 @sm:divide-x @sm:divide-y-0 @sm:py-3 dark:divide-surface-700 dark:bg-surface-800/70">
+          <div class="flex items-baseline justify-between gap-3 px-3 py-2 @sm:block @sm:py-0">
             <dt class="text-xs text-surface-500 dark:text-surface-400">Cuota</dt>
-            <dd class="mt-1 mb-0 font-semibold tabular-nums text-surface-950 dark:text-surface-0">
+            <dd class="m-0 font-semibold tabular-nums text-surface-950 @sm:mt-1 dark:text-surface-0">
               {{ client().installmentAmount | penCurrency }}
             </dd>
           </div>
-          <div class="px-3">
+          <div class="flex items-baseline justify-between gap-3 px-3 py-2 @sm:block @sm:py-0">
             <dt class="text-xs text-surface-500 dark:text-surface-400">Saldo</dt>
-            <dd class="mt-1 mb-0 font-semibold tabular-nums text-surface-950 dark:text-surface-0">
+            <dd class="m-0 font-semibold tabular-nums text-surface-950 @sm:mt-1 dark:text-surface-0">
               {{ client().balance | penCurrency }}
             </dd>
           </div>
-          <div class="px-3">
+          <div class="flex items-baseline justify-between gap-3 px-3 py-2 @sm:block @sm:py-0">
             <dt class="text-xs text-surface-500 dark:text-surface-400">Atraso</dt>
             <dd
-              class="mt-1 mb-0 font-semibold tabular-nums"
+              class="m-0 font-semibold tabular-nums @sm:mt-1"
               [class.text-red-600]="client().risk === 'defaulted'"
               [class.text-orange-600]="client().risk === 'late'"
               [class.text-yellow-700]="client().risk === 'warning'"

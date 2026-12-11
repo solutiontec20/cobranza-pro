@@ -1,6 +1,6 @@
 <p-toast />
 
-<div class="mx-auto flex w-full max-w-3xl flex-col gap-4 p-4 sm:p-6">
+<div class="mx-auto flex w-full max-w-3xl flex-col gap-4 py-4 sm:p-6">
   <header>
     <p class="m-0 text-sm font-medium text-primary-700 dark:text-primary-300">
       {{ today | esDate: 'weekday' }}
@@ -60,52 +60,89 @@
       <h2 class="m-0 mb-3 text-lg font-semibold text-surface-950 dark:text-surface-0">
         Detalle del día
       </h2>
-      <dl class="grid grid-cols-2 gap-3 text-sm sm:grid-cols-3">
-        <div>
-          <dt class="text-xs text-surface-500 dark:text-surface-400">Apertura</dt>
-          <dd class="mt-1 font-semibold text-surface-950 dark:text-surface-0">
-            {{ day.breakdown.openingAmount | penCurrency }}
-          </dd>
-        </div>
-        <div>
-          <dt class="text-xs text-surface-500 dark:text-surface-400">Viáticos entregados</dt>
-          <dd class="mt-1 font-semibold text-surface-950 dark:text-surface-0">
-            {{ day.breakdown.allowanceAmount | penCurrency }}
-          </dd>
-        </div>
-        <div>
-          <dt class="text-xs text-surface-500 dark:text-surface-400">Cobrado en efectivo</dt>
-          <dd class="mt-1 font-semibold text-green-600 dark:text-green-400">
-            {{ day.breakdown.cashCollectedAmount | penCurrency }}
-          </dd>
-        </div>
-        <div>
-          <dt class="text-xs text-surface-500 dark:text-surface-400">
-            Cobrado por Yape/Plin/Transf.
-          </dt>
-          <dd class="mt-1 font-semibold text-surface-950 dark:text-surface-0">
-            {{ digitalCollected() | penCurrency }}
-          </dd>
-        </div>
-        <div>
-          <dt class="text-xs text-surface-500 dark:text-surface-400">Préstamos entregados</dt>
-          <dd class="mt-1 font-semibold text-red-600 dark:text-red-400">
-            − {{ day.breakdown.loanDisbursementAmount | penCurrency }}
-          </dd>
-        </div>
-        <div>
-          <dt class="text-xs text-surface-500 dark:text-surface-400">Gastos aprobados</dt>
-          <dd class="mt-1 font-semibold text-red-600 dark:text-red-400">
-            − {{ day.breakdown.operatingExpenseAmount | penCurrency }}
-          </dd>
-        </div>
-      </dl>
-      <p
-        class="mt-4 rounded-lg bg-surface-50 p-3 text-xs text-surface-500 dark:bg-surface-800 dark:text-surface-400"
-      >
-        <i class="pi pi-info-circle mr-1" aria-hidden="true"></i>
-        Total cobrado hoy (todo medio de pago): {{ totalCollected() | penCurrency }}
-      </p>
+      @if (daySummary(); as summary) {
+        <dl class="grid grid-cols-2 gap-3 text-sm sm:grid-cols-3">
+          <div>
+            <dt class="text-xs text-surface-500 dark:text-surface-400">Apertura</dt>
+            <dd class="mt-1 font-semibold text-surface-950 dark:text-surface-0">
+              {{ day.breakdown.openingAmount | penCurrency }}
+            </dd>
+          </div>
+          <div>
+            <dt class="text-xs text-surface-500 dark:text-surface-400">Viáticos entregados</dt>
+            <dd class="mt-1 font-semibold text-surface-950 dark:text-surface-0">
+              {{ day.breakdown.allowanceAmount | penCurrency }}
+            </dd>
+          </div>
+          <div>
+            <dt class="text-xs text-surface-500 dark:text-surface-400">Cobrado en efectivo</dt>
+            <dd class="mt-1 font-semibold text-green-600 dark:text-green-400">
+              {{ summary.netCashCollected | penCurrency }}
+            </dd>
+            @if (day.breakdown.sameDayVoidedCashAmount > 0) {
+              <dd class="mt-1 text-xs text-surface-500 dark:text-surface-400">
+                Anulados: − {{ day.breakdown.sameDayVoidedCashAmount | penCurrency }}
+              </dd>
+            }
+          </div>
+          <div>
+            <dt class="text-xs text-surface-500 dark:text-surface-400">
+              Cobrado por Yape/Plin/Transf.
+            </dt>
+            <dd class="mt-1 font-semibold text-surface-950 dark:text-surface-0">
+              {{ summary.netDigitalCollected | penCurrency }}
+            </dd>
+            @if (day.breakdown.sameDayVoidedDigitalAmount > 0) {
+              <dd class="mt-1 text-xs text-surface-500 dark:text-surface-400">
+                Anulados: − {{ day.breakdown.sameDayVoidedDigitalAmount | penCurrency }}
+              </dd>
+            }
+          </div>
+          <div>
+            <dt class="text-xs text-surface-500 dark:text-surface-400">Préstamos entregados</dt>
+            <dd class="mt-1 font-semibold text-red-600 dark:text-red-400">
+              − {{ summary.netLoanDisbursement | penCurrency }}
+            </dd>
+            @if (day.breakdown.sameDayLoanVoidAmount > 0) {
+              <dd class="mt-1 text-xs text-surface-500 dark:text-surface-400">
+                Anulados: − {{ day.breakdown.sameDayLoanVoidAmount | penCurrency }}
+              </dd>
+            }
+          </div>
+          <div>
+            <dt class="text-xs text-surface-500 dark:text-surface-400">Gastos aprobados</dt>
+            <dd class="mt-1 font-semibold text-red-600 dark:text-red-400">
+              − {{ day.breakdown.operatingExpenseAmount | penCurrency }}
+            </dd>
+          </div>
+          @if (summary.validatedDayAdjustment !== 0) {
+            <div>
+              <dt class="text-xs text-surface-500 dark:text-surface-400">
+                Ajuste de días validados
+              </dt>
+              <dd
+                class="mt-1 font-semibold"
+                [class.text-red-600]="summary.validatedDayAdjustment < 0"
+                [class.dark:text-red-400]="summary.validatedDayAdjustment < 0"
+                [class.text-green-600]="summary.validatedDayAdjustment > 0"
+                [class.dark:text-green-400]="summary.validatedDayAdjustment > 0"
+              >
+                {{ summary.validatedDayAdjustment < 0 ? '−' : '+' }}
+                {{ adjustmentAmount() | penCurrency }}
+              </dd>
+              <dd class="mt-1 text-xs text-surface-500 dark:text-surface-400">
+                Anulaciones de días con cierre validado
+              </dd>
+            </div>
+          }
+        </dl>
+        <p
+          class="mt-4 rounded-lg bg-surface-50 p-3 text-xs text-surface-500 dark:bg-surface-800 dark:text-surface-400"
+        >
+          <i class="pi pi-info-circle mr-1" aria-hidden="true"></i>
+          Total cobrado hoy (todo medio de pago): {{ summary.totalCollected | penCurrency }}
+        </p>
+      }
     </section>
 
     @if (day.closure) {

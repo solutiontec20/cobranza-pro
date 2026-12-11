@@ -1,6 +1,7 @@
 import { inject, Service } from '@angular/core';
 import { SupabaseClient } from '@supabase/supabase-js';
 
+import { currentLimaDate, parseDateValue } from '../calculations/date-time';
 import { calculateLoanPaymentSummary } from '../calculations/loan-payment-calculations';
 import { AppError } from '../errors/app-error';
 import {
@@ -454,6 +455,7 @@ export class SupabaseLoanRepository implements LoanRepository {
       p_loan_id: input.loanId,
       p_amount: input.amount,
       p_payment_method: input.paymentMethod,
+      p_paid_at: this.paidAt(input.paidOn),
       p_notes: input.notes.trim() || undefined,
       p_operation_id: input.operationId,
     });
@@ -699,8 +701,27 @@ export class SupabaseLoanRepository implements LoanRepository {
     return this.toAppError(error, 'No se pudo editar el préstamo.');
   }
 
+  /** A past business date is sent at noon in Lima; today is left to the server clock. */
+  private paidAt(paidOn: string | undefined): string | undefined {
+    return paidOn && paidOn !== currentLimaDate()
+      ? parseDateValue(paidOn).toISOString()
+      : undefined;
+  }
+
   private registerPaymentError(error: unknown): AppError {
     const message = this.errorMessage(error);
+
+    if (message.includes('Payment date cannot be in the future')) {
+      return new AppError('VALIDATION', 'La fecha del pago no puede ser posterior a hoy.', error);
+    }
+
+    if (message.includes('Payment date cannot be before the loan start date')) {
+      return new AppError(
+        'VALIDATION',
+        'La fecha del pago no puede ser anterior al inicio del préstamo.',
+        error,
+      );
+    }
 
     if (message.includes('Payment exceeds outstanding loan balance')) {
       return new AppError('VALIDATION', 'El monto no puede superar el saldo pendiente.', error);
@@ -848,6 +869,18 @@ export class SupabaseLoanRepository implements LoanRepository {
       return new AppError(
         'AUTH_UNAUTHORIZED',
         'No tenés permisos para realizar esta acción.',
+        error,
+      );
+    }
+
+    if (
+      this.errorMessage(error).includes(
+        'Cannot register cash movements once the cash closure has been validated',
+      )
+    ) {
+      return new AppError(
+        'VALIDATION',
+        'El cierre de caja de ese día ya fue validado y no admite más movimientos.',
         error,
       );
     }

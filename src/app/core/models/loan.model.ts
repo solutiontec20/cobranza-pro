@@ -188,6 +188,11 @@ export interface RegisterLoanPaymentInput {
   loanId: string;
   amount: number;
   paymentMethod: LoanPaymentMethod;
+  /**
+   * Lima business date the money was received (`YYYY-MM-DD`). Omitted or today means now. Only
+   * administrators and supervisors can backdate: the database ignores it for collectors.
+   */
+  paidOn?: string;
   notes: string;
   /** Id of this payment attempt: repeating it returns the payment it registered. */
   operationId: string;

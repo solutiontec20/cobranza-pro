@@ -10,7 +10,7 @@ import { DigitsOnly } from '../../../shared/directives/digits-only';
   selector: 'app-change-pin',
   imports: [ButtonModule, DigitsOnly, FormField, InputTextModule, MessageModule],
   template: `
-    <main class="mx-auto flex w-full max-w-xl flex-col gap-6 p-4 sm:p-6" aria-labelledby="change-pin-title">
+    <main class="mx-auto flex w-full max-w-xl flex-col gap-6 py-4 sm:p-6" aria-labelledby="change-pin-title">
       <header>
         <p class="mb-1 text-sm font-medium text-primary">Seguridad de la cuenta</p>
         <h1 id="change-pin-title" class="text-2xl font-bold text-color">Cambiar PIN</h1>

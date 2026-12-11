@@ -62,7 +62,7 @@ select set_config(
 
 create extension if not exists pgtap with schema extensions;
 
-select plan(23);
+select plan(26);
 
 insert into auth.users (id, email)
 values
@@ -394,6 +394,136 @@ select throws_ok(
   '42501',
   'Only active collectors may list a portfolio',
   'Non-collectors cannot call the collector portfolio RPC'
+);
+
+-- The portfolio computes installment balances itself, scoped to the caller's
+-- loans. Its figures must stay equal to installment_balances read under RLS.
+set local request.jwt.claim.sub = '71000000-0000-0000-0000-000000000001';
+
+select lives_ok(
+  $$
+    select *
+    from public.register_payment(
+      (
+        select l.id
+        from public.loans l
+        join public.customers c on c.id = l.customer_id
+        where c.document_number = '82000033'
+      ),
+      20,
+      'cash'
+    )
+  $$,
+  'Collector A registers a payment allocated to the oldest installment'
+);
+
+-- A second payment is allocated too and then voided: its allocation stays in
+-- place and must not count.
+select *
+from public.register_payment(
+  (
+    select l.id
+    from public.loans l
+    join public.customers c on c.id = l.customer_id
+    where c.document_number = '82000033'
+  ),
+  15,
+  'cash',
+  now(),
+  'Voided portfolio payment'
+);
+
+set local request.jwt.claim.sub = '71000000-0000-0000-0000-000000000004';
+
+select *
+from public.void_payment(
+  (select p.id from public.payments p where p.notes = 'Voided portfolio payment'),
+  'Pago registrado por error'
+);
+
+set local request.jwt.claim.sub = '71000000-0000-0000-0000-000000000001';
+
+select results_eq(
+  $$
+    select remaining_balance, today_outstanding_amount
+    from public.collector_list_portfolio(current_setting('cobranzapro_test.due_1')::date)
+    where document_number = '82000033'
+  $$,
+  $$ values (80.00::numeric, 16.67::numeric) $$,
+  'Allocated posted payments lower balances while voided allocations are ignored'
+);
+
+select results_eq(
+  $$
+    select
+      customer_id,
+      loan_id,
+      remaining_balance,
+      installment_amount,
+      today_scheduled_amount,
+      today_outstanding_amount,
+      today_collected_amount,
+      overdue_days
+    from public.collector_list_portfolio(current_setting('cobranzapro_test.due_1')::date)
+    order by customer_id
+  $$,
+  $$
+    select
+      c.id,
+      l.id,
+      (
+        case
+          when l.id is null then 0
+          else greatest(
+            l.total_amount - coalesce((
+              select sum(p.amount)
+              from public.payments p
+              where p.loan_id = l.id
+                and p.status = 'posted'
+            ), 0),
+            0
+          )
+        end
+      )::numeric(12,2),
+      coalesce((
+        select min(ib.scheduled_amount)
+        from public.installment_balances ib
+        where ib.loan_id = l.id
+          and ib.installment_number = 1
+      ), 0)::numeric(12,2),
+      coalesce((
+        select sum(ib.scheduled_amount)
+        from public.installment_balances ib
+        where ib.loan_id = l.id
+          and ib.due_date = current_setting('cobranzapro_test.due_1')::date
+      ), 0)::numeric(12,2),
+      coalesce((
+        select sum(ib.outstanding_amount)
+        from public.installment_balances ib
+        where ib.loan_id = l.id
+          and ib.due_date = current_setting('cobranzapro_test.due_1')::date
+      ), 0)::numeric(12,2),
+      coalesce((
+        select sum(p.amount)
+        from public.payments p
+        where p.loan_id = l.id
+          and p.status = 'posted'
+          and p.business_date = current_setting('cobranzapro_test.due_1')::date
+      ), 0)::numeric(12,2),
+      coalesce((
+        select max(ib.overdue_days)
+        from public.installment_balances ib
+        where ib.loan_id = l.id
+      ), 0)::integer
+    from public.customers c
+    left join public.loans l
+      on l.customer_id = c.id
+      and l.status = 'active'
+    where c.collector_id = '71000000-0000-0000-0000-000000000001'
+      and c.active
+    order by c.id
+  $$,
+  'Portfolio figures match installment_balances for every customer of the caller'
 );
 
 select * from finish();

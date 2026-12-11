@@ -244,16 +244,32 @@ export async function expectResponsiveRoutes(
 
       await page.waitForLoadState('networkidle');
 
-      const viewport = await page.evaluate(() => ({
-        clientWidth: document.documentElement.clientWidth,
-        scrollWidth: document.documentElement.scrollWidth,
-      }));
-      expect(
-        viewport.scrollWidth,
-        `${route.path} no debe generar overflow horizontal global`,
-      ).toBeLessThanOrEqual(viewport.clientWidth + 1);
+      await expectNoHorizontalOverflow(page, route.path);
       expect(errors.page, `${route.path} no debe lanzar errores de página`).toEqual([]);
       expect(errors.console, `${route.path} no debe registrar errores de consola`).toEqual([]);
     });
   }
+}
+
+/**
+ * The shell scrolls inside `<main id="main-content">`, so content wider than the screen widens
+ * that container, never the document: both must be checked.
+ */
+export async function expectNoHorizontalOverflow(page: Page, label: string): Promise<void> {
+  const overflow = await page.evaluate(() => {
+    const documentElement = document.documentElement;
+    const main = document.getElementById('main-content');
+    return {
+      document: documentElement.scrollWidth - documentElement.clientWidth,
+      main: main ? main.scrollWidth - main.clientWidth : 0,
+    };
+  });
+  expect(
+    overflow.document,
+    `${label} no debe generar overflow horizontal global`,
+  ).toBeLessThanOrEqual(1);
+  expect(
+    overflow.main,
+    `${label} no debe desplazarse de lado dentro del contenido`,
+  ).toBeLessThanOrEqual(1);
 }

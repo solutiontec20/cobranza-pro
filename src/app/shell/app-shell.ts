@@ -1,10 +1,13 @@
 
 import {
+  afterNextRender,
   Component,
   ElementRef,
   inject,
+  Injector,
   OnDestroy,
   OnInit,
+  Signal,
   signal,
   viewChild
 } from '@angular/core';
@@ -333,6 +336,7 @@ export default class AppShell implements OnInit, OnDestroy {
   readonly authService = inject(AuthService);
   readonly accessControl = inject(AccessControlService);
   readonly correctionRequestsStore = inject(CorrectionRequestsStore);
+  private readonly injector = inject(Injector);
 
   readonly isMobile = signal(false);
   readonly open = signal(true);
@@ -472,9 +476,7 @@ export default class AppShell implements OnInit, OnDestroy {
 
         document.body.classList.add('app-nav-body-locked');
 
-        queueMicrotask(() => {
-          this.mobileCloseButton()?.nativeElement.focus();
-        });
+        this.focusAfterRender(this.mobileCloseButton);
       }
 
       return;
@@ -499,9 +501,12 @@ export default class AppShell implements OnInit, OnDestroy {
     this.open.set(false);
     document.body.classList.remove('app-nav-body-locked');
 
-    queueMicrotask(() => {
-      this.navigationButton()?.nativeElement.focus();
-    });
+    this.focusAfterRender(this.navigationButton);
+  }
+
+  /** Waits for the render that removes `inert`: an inert element ignores `focus()`. */
+  private focusAfterRender(target: Signal<ElementRef<HTMLButtonElement> | undefined>): void {
+    afterNextRender(() => target()?.nativeElement.focus(), { injector: this.injector });
   }
 
   onSidebarKeydown(event: KeyboardEvent): void {

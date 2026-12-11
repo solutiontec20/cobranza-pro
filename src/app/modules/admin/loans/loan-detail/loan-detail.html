@@ -1052,6 +1052,27 @@
       </div>
 
       <div>
+        <label for="payment-date" class="mb-2 block text-sm font-medium text-color"
+          >Fecha del pago</label
+        >
+        <input
+          id="payment-date"
+          type="date"
+          class="w-full rounded-md border border-surface px-3 py-2.5 text-color outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 dark:bg-surface-950"
+          aria-describedby="payment-date-help"
+          [formField]="paymentForm.paidOn"
+        />
+        <small id="payment-date-help" class="mt-1 block text-xs text-muted-color">
+          Si el cliente pagó otro día, elige ese día: el cobro cuenta en la caja de esa fecha.
+        </small>
+        @if (paymentForm.paidOn().touched() && paymentForm.paidOn().invalid()) {
+          <small class="mt-1 block text-red-600">{{
+            paymentForm.paidOn().errors()[0]?.message
+          }}</small>
+        }
+      </div>
+
+      <div>
         <label for="payment-notes" class="mb-2 block text-sm font-medium text-color"
           >Observación (opcional)</label
         >

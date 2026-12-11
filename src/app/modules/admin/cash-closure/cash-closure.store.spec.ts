@@ -27,7 +27,11 @@ function makeBreakdown(partial: Partial<CashDayBreakdown> = {}): CashDayBreakdow
     plinCollectedAmount: 0,
     transferCollectedAmount: 0,
     voidedCashAmount: 0,
+    sameDayVoidedCashAmount: 0,
+    sameDayVoidedDigitalAmount: 0,
     loanDisbursementAmount: 0,
+    loanVoidAmount: 0,
+    sameDayLoanVoidAmount: 0,
     operatingExpenseAmount: 0,
     ...partial,
   };

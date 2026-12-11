@@ -30,6 +30,7 @@
 | 0.6 | 04/12/2026 | Se incorpora el historial de préstamos del cliente, con acceso a los préstamos renovados, pagados y anulados (en solo lectura para el cobrador) | Equipo TI |
 | 0.7 | 06/12/2026 | Se incorpora la instalación de Progreso en la pantalla de inicio del celular o de la computadora | Equipo TI |
 | 0.8 | 08/12/2026 | Se incorporan el aviso **¿Es este cliente?** al registrar clientes, el motivo para registrarlo igual, el reporte **Posibles duplicados** y el formato obligatorio de DNI (8 dígitos) y teléfono (9 dígitos que empiezan con 9) | Equipo TI |
+| 0.9 | 10/12/2026 | Se incorporan la **Fecha del pago** al registrar pagos desde la administración, la anulación descontada en la caja del día del pago y el cierre de caja con montos netos de anulaciones | Equipo TI |
 
 ### 1.2 Objetivo
 
@@ -378,10 +379,10 @@ El DNI no puede modificarse porque identifica el acceso. Un cobrador con cliente
 **Objetivo:** Ejecutar operaciones autorizadas sobre un préstamo.  
 **Prerrequisitos:** Préstamo localizado en su pantalla de detalle.
 
-1. Para cobrar, seleccione **Registrar pago**, indique monto, medio de pago y observación, y confirme.
+1. Para cobrar, seleccione **Registrar pago**, indique monto, medio de pago, fecha del pago y observación, y confirme. La fecha es hoy por defecto. Si el cliente pagó otro día, elija ese día: el cobro cuenta en la caja de esa fecha. No se aceptan fechas futuras, anteriores al inicio del préstamo ni días cuyo cierre de caja ya fue validado.
 2. Verifique el monto aplicado y el nuevo saldo mostrado por el sistema.
 3. Para corregir datos del préstamo, seleccione **Editar préstamo**, cambie los campos permitidos, elija una justificación y guarde. La edición solo se bloquea mientras exista al menos un pago vigente; si todos los pagos fueron anulados, el préstamo vuelve a ser editable (el historial anulado se conserva).
-4. Para anular un pago, ubíquelo en el historial, seleccione **Anular pago**, elija el motivo y confirme. La fila original se conserva con su estado.
+4. Para anular un pago, ubíquelo en el historial, seleccione **Anular pago**, elija el motivo y confirme. La fila original se conserva con su estado. La anulación se descuenta de la caja del día en que se registró el pago; si ese día ya tiene el cierre validado, se descuenta en la caja del día de la anulación como **Ajuste de días validados**.
 5. Para anular varios pagos del mismo préstamo a la vez, marque la casilla de cada pago (o **Seleccionar todos los pagos vigentes**), revise el contador, el total y cuántos pagos quedarán vigentes, y seleccione **Anular seleccionados**. Escriba un motivo único y confirme. El máximo es de **100 pagos por operación** y la operación es atómica: se anulan todos o ninguno.
 6. Para renovar, seleccione **Renovar préstamo**, complete las nuevas condiciones y revise el resumen antes de confirmar. El sistema incorpora el saldo pendiente cuando corresponde.
 
@@ -438,7 +439,7 @@ El DNI no puede modificarse porque identifica el acceso. Un cobrador con cliente
 1. Abra **Cierre de caja** y seleccione la fecha.
 2. Seleccione un cobrador.
 3. Si corresponde, registre la apertura del día.
-4. Revise cobranza, desembolsos, viáticos y gastos.
+4. Revise cobranza, desembolsos, viáticos y gastos. Los montos ya descuentan los pagos y préstamos anulados de ese día (nota **Anulados**). Si aparece **Ajuste de días validados**, corresponde a anulaciones de días cuyo cierre ya estaba validado.
 5. Apruebe o rechace solicitudes pendientes de viático o gasto. Para rechazar, registre el motivo.
 6. Cuando el cobrador haya enviado su cierre, compare esperado, entregado y diferencia.
 7. Seleccione **Validar cierre**, agregue la observación necesaria y confirme.
@@ -658,7 +659,7 @@ El supervisor comparte las pantallas operativas de administración, pero **no cr
 **Objetivo:** Informar movimientos del día y declarar el efectivo entregado.  
 **Prerrequisitos:** Jornada abierta y cierre todavía no enviado.
 
-1. Abra **Cierre de caja** y revise el efectivo esperado y el detalle del día.
+1. Abra **Cierre de caja** y revise el efectivo esperado y el detalle del día. Lo cobrado ya descuenta los pagos anulados de ese día.
 2. Para un viático, seleccione **Solicitar viático**, indique monto y justificación, y envíe. Solo puede existir una solicitud pendiente a la vez.
 3. Para un gasto operativo, seleccione **Solicitar gasto**, elija la categoría, indique monto y descripción, y envíe.
 4. Consulte si las solicitudes están pendientes, aprobadas o rechazadas. Lea el motivo si fueron rechazadas.
