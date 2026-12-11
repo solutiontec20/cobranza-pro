@@ -21,7 +21,7 @@ import { SkeletonModule } from 'primeng/skeleton';
 import { TagModule } from 'primeng/tag';
 import {
   calculateExpectedCash,
-  calculateTotalCollected,
+  summarizeCashDay,
 } from '../../../core/calculations/cash-closure-calculations';
 import { parseDateValue, toIsoDateLima } from '../../../core/calculations/date-time';
 import {
@@ -136,10 +136,13 @@ export default class AdminCashClosure {
     });
   });
 
-  protected readonly totalCollected = computed(() => {
+  protected readonly daySummary = computed(() => {
     const day = this.store.selectedDay();
-    return day ? calculateTotalCollected(day.breakdown) : 0;
+    return day ? summarizeCashDay(day.breakdown) : null;
   });
+  protected readonly adjustmentAmount = computed(() =>
+    Math.abs(this.daySummary()?.validatedDayAdjustment ?? 0),
+  );
 
   constructor() {
     void this.store.load();

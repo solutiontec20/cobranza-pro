@@ -692,7 +692,7 @@ Los códigos de requisito son referencias internas de este plan y no sustituyen 
 **Datos:** motivo de aprobación/rechazo ficticio.
 
 1. Ingresar como administrador o supervisor y revisar la campana.
-2. Abrir **Solicitudes**, contrastar el préstamo y resolver una solicitud aprobándola.
+2. Abrir **Solicitudes**, contrastar el préstamo y resolver una solicitud aprobándola. Una solicitud de anulación de préstamo solo puede aprobarla el administrador.
 3. Rechazar otra con motivo.
 4. Volver a la pestaña del cobrador o iniciar sesión nuevamente.
 5. Confirmar la actualización del contador, el estado y la nota.

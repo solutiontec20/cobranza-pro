@@ -349,7 +349,11 @@ export class SupabaseCashClosureRepository implements CashClosureRepository {
       plinCollectedAmount: Number(row.plin_collected_amount ?? 0),
       transferCollectedAmount: Number(row.transfer_collected_amount ?? 0),
       voidedCashAmount: Number(row.voided_cash_amount ?? 0),
+      sameDayVoidedCashAmount: Number(row.same_day_voided_cash_amount ?? 0),
+      sameDayVoidedDigitalAmount: Number(row.same_day_voided_digital_amount ?? 0),
       loanDisbursementAmount: Number(row.loan_disbursement_amount ?? 0),
+      loanVoidAmount: Number(row.loan_void_amount ?? 0),
+      sameDayLoanVoidAmount: Number(row.same_day_loan_void_amount ?? 0),
       operatingExpenseAmount: Number(row.operating_expense_amount ?? 0),
     };
   }

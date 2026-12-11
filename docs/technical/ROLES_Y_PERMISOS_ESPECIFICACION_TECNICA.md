@@ -263,6 +263,11 @@ La migración inicial debe crear roles reservados para mantener compatibilidad:
 
 - Replica el acceso actual del supervisor.
 - Puede ajustarse posteriormente mediante una migración o una decisión funcional aprobada.
+- Ajuste aprobado el 2026-12-11 (migración `20261211161638_admin_void_loan.sql`): ya no incluye
+  `loans.void`. Solo el administrador anula préstamos, tanto en forma directa (`admin_void_loan`)
+  como al aprobar la solicitud de anulación de un cobrador (`resolve_void_loan_request`). Ambos RPC
+  exigen `loans.void`, no el rol base. Como `loans.void` es `restricted`, hoy solo lo tiene el
+  administrador del sistema; delegarlo a otro rol solo requiere cambiar el catálogo, no los RPC.
 
 ### 8.3 Roles personalizados
 

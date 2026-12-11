@@ -76,6 +76,7 @@ const SYSTEM_REASONS = [
   'Cash closure validated',
   'Cash closure resubmitted',
   'Name capitalization normalized',
+  'Void reversal moved to the original cash day',
 ];
 
 describe('audit labels', () => {
@@ -180,6 +181,14 @@ describe('audit labels', () => {
     expect(auditReasonLabel('El cliente pagó en Yape')).toBe('El cliente pagó en Yape');
     expect(auditReasonLabel(null)).toBe('—');
     expect(auditReasonLabel('   ')).toBe('—');
+  });
+
+  it('translates the system prefix of a reopened loan and keeps the reason the user wrote', () => {
+    expect(
+      auditReasonLabel(
+        'Loan reopened because its renewal was voided: Renovación registrada por error',
+      ),
+    ).toBe('Préstamo reactivado porque se anuló su renovación: Renovación registrada por error');
   });
 
   it('names the system when no user made the change', () => {

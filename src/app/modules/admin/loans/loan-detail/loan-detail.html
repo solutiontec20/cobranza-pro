@@ -92,8 +92,42 @@
             <i class="pi pi-pencil"></i> Editar préstamo
           </button>
         }
+        @if (detail.loan.status === 'active' && access.can('loans.void')) {
+          <button
+            pButton
+            severity="danger"
+            variant="outlined"
+            class="w-full sm:w-auto"
+            (click)="openVoidLoanDialog()"
+          >
+            <i class="pi pi-ban"></i> Anular préstamo
+          </button>
+        }
       </div>
     </header>
+
+    @if (detail.loan.status === 'voided') {
+      <p-message severity="error" styleClass="w-full">
+        <div class="flex flex-col gap-1">
+          <strong>
+            Préstamo anulado
+            @if (detail.lifecycle.closedAt) {
+              el {{ detail.lifecycle.closedAt | esDate: 'short-datetime' }}
+            }
+          </strong>
+          @if (detail.lifecycle.closeReason) {
+            <span>Motivo: {{ detail.lifecycle.closeReason }}</span>
+          }
+          <span>
+            Su cronograma se dio de baja.
+            @if (detail.lifecycle.voidReversal; as reversal) {
+              Los {{ reversal.amount | penCurrency }} del desembolso volvieron a la caja de
+              {{ reversal.collectorName }} del {{ reversal.businessDate | esDate }}.
+            }
+          </span>
+        </div>
+      </p-message>
+    }
 
     @if (detail.loan.status !== 'voided') {
       <section
@@ -448,26 +482,33 @@
             {{ filteredInstallments().length }} de {{ detail.installments.length }} cuotas
           </p>
         </div>
-        <div class="grid gap-2 sm:grid-cols-[minmax(12rem,1fr)_auto] sm:items-end">
-          <label class="flex flex-col gap-1 text-sm font-medium text-color">
-            Estado
-            <p-select
-              [options]="installmentStatusOptions"
-              optionLabel="label"
-              optionValue="value"
-              [ngModel]="installmentStatusFilter()"
-              (ngModelChange)="changeInstallmentStatus($event)"
-              appendTo="body"
-              styleClass="w-full"
-            />
-          </label>
-          <span class="pb-2 text-sm font-medium text-muted-color"
-            >Fin: {{ detail.loan.endDate | esDate }}</span
-          >
-        </div>
+        @if (detail.loan.status !== 'voided') {
+          <div class="grid gap-2 sm:grid-cols-[minmax(12rem,1fr)_auto] sm:items-end">
+            <label class="flex flex-col gap-1 text-sm font-medium text-color">
+              Estado
+              <p-select
+                [options]="installmentStatusOptions"
+                optionLabel="label"
+                optionValue="value"
+                [ngModel]="installmentStatusFilter()"
+                (ngModelChange)="changeInstallmentStatus($event)"
+                appendTo="body"
+                styleClass="w-full"
+              />
+            </label>
+            <span class="pb-2 text-sm font-medium text-muted-color"
+              >Fin: {{ detail.loan.endDate | esDate }}</span
+            >
+          </div>
+        }
       </div>
 
-      @if (filteredInstallments().length === 0) {
+      @if (detail.loan.status === 'voided' && detail.installments.length === 0) {
+        <div class="rounded-lg border border-dashed border-surface px-5 py-8 text-center">
+          <i class="pi pi-ban mb-3 text-3xl text-muted-color" aria-hidden="true"></i>
+          <p class="font-medium text-color">El cronograma se dio de baja al anular el préstamo.</p>
+        </div>
+      } @else if (filteredInstallments().length === 0) {
         <div class="rounded-lg border border-dashed border-surface px-5 py-8 text-center">
           <i class="pi pi-filter-slash mb-3 text-3xl text-muted-color" aria-hidden="true"></i>
           <p class="font-medium text-color">No hay cuotas con este estado</p>
@@ -1052,6 +1093,27 @@
       </div>
 
       <div>
+        <label for="payment-date" class="mb-2 block text-sm font-medium text-color"
+          >Fecha del pago</label
+        >
+        <input
+          id="payment-date"
+          type="date"
+          class="w-full rounded-md border border-surface px-3 py-2.5 text-color outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 dark:bg-surface-950"
+          aria-describedby="payment-date-help"
+          [formField]="paymentForm.paidOn"
+        />
+        <small id="payment-date-help" class="mt-1 block text-xs text-muted-color">
+          Si el cliente pagó otro día, elige ese día: el cobro cuenta en la caja de esa fecha.
+        </small>
+        @if (paymentForm.paidOn().touched() && paymentForm.paidOn().invalid()) {
+          <small class="mt-1 block text-red-600">{{
+            paymentForm.paidOn().errors()[0]?.message
+          }}</small>
+        }
+      </div>
+
+      <div>
         <label for="payment-notes" class="mb-2 block text-sm font-medium text-color"
           >Observación (opcional)</label
         >
@@ -1227,6 +1289,191 @@
         </button>
       </div>
     </form>
+  }
+</p-dialog>
+
+<p-dialog
+  header="Anular préstamo"
+  [visible]="voidLoanDialogVisible()"
+  (visibleChange)="!$event && closeVoidLoanDialog()"
+  [modal]="true"
+  [draggable]="false"
+  [closable]="!store.voidingLoan()"
+  [closeOnEscape]="!store.voidingLoan()"
+  [breakpoints]="{ '640px': '100vw' }"
+  styleClass="w-[calc(100vw-1.5rem)] max-w-md"
+>
+  @if (voidLoanDialogVisible() && detail()) {
+    @if (postedPayments().length > 0) {
+      <div class="flex flex-col gap-4">
+        <p-message severity="warn" styleClass="w-full">
+          Este préstamo tiene
+          <strong
+            >{{ postedPayments().length }}
+            {{ postedPayments().length === 1 ? 'pago vigente' : 'pagos vigentes' }}</strong
+          >
+          por <strong>{{ postedPaymentsAmount() | penCurrency }}</strong
+          >. Primero hay que anularlos; después podrás anular el préstamo.
+        </p-message>
+        <div class="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+          <button
+            pButton
+            type="button"
+            severity="secondary"
+            variant="outlined"
+            (click)="closeVoidLoanDialog()"
+          >
+            Cerrar
+          </button>
+          @if (access.can('payments.void')) {
+            <button pButton type="button" severity="danger" (click)="voidPaymentsFirst()">
+              <i class="pi pi-ban"></i> Anular los pagos primero
+            </button>
+          }
+        </div>
+      </div>
+    } @else {
+      <form class="flex flex-col gap-4" (submit)="submitVoidLoan(); $event.preventDefault()">
+        <p-message severity="warn" styleClass="w-full">
+          El préstamo no se eliminará: quedará anulado con su motivo y su cronograma se dará de
+          baja. La anulación queda en Auditoría.
+        </p-message>
+
+        @if (voidLoanPreview(); as preview) {
+          <dl class="m-0 grid gap-3 rounded-lg border border-surface p-3 text-sm">
+            @if (preview.reversedAmount > 0) {
+              <div>
+                <div class="flex items-baseline justify-between gap-3">
+                  <dt class="text-muted-color">
+                    Vuelve a la caja de {{ preview.cashCollectorName }}
+                  </dt>
+                  <dd class="m-0 font-semibold tabular-nums text-color">
+                    {{ preview.reversedAmount | penCurrency }}
+                  </dd>
+                </div>
+                @if (voidLoanCashDayNote(); as cashDayNote) {
+                  <p class="m-0 mt-1 text-xs text-muted-color">{{ cashDayNote }}</p>
+                }
+              </div>
+            } @else {
+              <div>
+                <dt class="text-muted-color">Caja</dt>
+                <dd class="m-0 mt-1 font-medium text-color">
+                  Este préstamo no registró un desembolso en caja: no vuelve efectivo.
+                </dd>
+              </div>
+            }
+            @if (preview.previousLoanId) {
+              <div>
+                <dt class="text-muted-color">Es una renovación</dt>
+                <dd class="m-0 mt-1 font-medium text-color">
+                  @if (preview.previousLoanOutstanding; as outstanding) {
+                    El préstamo anterior vuelve a quedar activo con su saldo de
+                    {{ outstanding | penCurrency }}.
+                  } @else {
+                    El préstamo anterior vuelve a quedar como pagado.
+                  }
+                </dd>
+              </div>
+            }
+            @if (preview.pendingRequestCount > 0) {
+              <div>
+                <dt class="text-muted-color">Solicitudes del cobrador</dt>
+                <dd class="m-0 mt-1 font-medium text-color">
+                  {{
+                    preview.pendingRequestCount === 1
+                      ? 'Se cerrará 1 solicitud pendiente de este préstamo.'
+                      : 'Se cerrarán ' +
+                        preview.pendingRequestCount +
+                        ' solicitudes pendientes de este préstamo.'
+                  }}
+                </dd>
+              </div>
+            }
+          </dl>
+        } @else if (store.loadingVoidLoanPreview()) {
+          <p class="m-0 flex items-center gap-2 text-sm text-muted-color" role="status">
+            <i class="pi pi-spin pi-spinner" aria-hidden="true"></i>
+            Calculando qué cambia con la anulación…
+          </p>
+        }
+
+        @if (store.error()) {
+          <p-message severity="error" styleClass="w-full" role="alert">{{
+            store.error()
+          }}</p-message>
+        }
+
+        <div>
+          <label for="void-loan-reason-code" class="mb-2 block text-sm font-semibold text-color">
+            Motivo de la anulación
+          </label>
+          <p-select
+            inputId="void-loan-reason-code"
+            [formField]="voidLoanForm.reasonCode"
+            [options]="voidLoanReasonOptions"
+            optionLabel="label"
+            optionValue="value"
+            placeholder="Seleccioná un motivo"
+            appendTo="body"
+            styleClass="w-full"
+          />
+          @if (voidLoanForm.reasonCode().touched() && voidLoanForm.reasonCode().invalid()) {
+            <small class="mt-1 block text-red-600" role="alert">
+              {{ voidLoanForm.reasonCode().errors()[0]?.message }}
+            </small>
+          }
+        </div>
+
+        @if (voidLoanModel().reasonCode === 'other') {
+          <div>
+            <label
+              for="void-loan-custom-reason"
+              class="mb-2 block text-sm font-semibold text-color"
+            >
+              Explicá el motivo
+            </label>
+            <textarea
+              id="void-loan-custom-reason"
+              rows="4"
+              [formField]="voidLoanForm.customReason"
+              class="w-full resize-none rounded-md border border-surface bg-surface-0 px-3 py-2 text-color outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 dark:bg-surface-950"
+            ></textarea>
+            @if (voidLoanForm.customReason().touched() && voidLoanForm.customReason().invalid()) {
+              <small class="mt-1 block text-red-600" role="alert">
+                {{ voidLoanForm.customReason().errors()[0]?.message }}
+              </small>
+            }
+          </div>
+        }
+
+        <div class="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+          <button
+            pButton
+            type="button"
+            severity="secondary"
+            variant="outlined"
+            [disabled]="store.voidingLoan()"
+            (click)="closeVoidLoanDialog()"
+          >
+            Cancelar
+          </button>
+          <button
+            pButton
+            type="submit"
+            severity="danger"
+            [disabled]="store.voidingLoan() || !voidLoanPreview() || voidLoanForm().invalid()"
+          >
+            @if (store.voidingLoan()) {
+              <i class="pi pi-spin pi-spinner"></i>
+            } @else {
+              <i class="pi pi-ban"></i>
+            }
+            Anular préstamo
+          </button>
+        </div>
+      </form>
+    }
   }
 </p-dialog>
 

@@ -85,8 +85,7 @@ select lives_ok(
 );
 
 select ok(
-  private.has_permission('loans.void')
-  and private.has_permission('payments.void')
+  private.has_permission('payments.void')
   and private.has_permission('cash_closure.validate')
   and private.has_permission('correction_requests.resolve'),
   'The compatibility supervisor role retains restricted actions allowed to supervisors by existing RPCs'
@@ -94,11 +93,15 @@ select ok(
 
 select ok(
   not private.has_permission('loans.create')
+  and not private.has_permission('loans.void')
   and not private.has_permission('collectors.manage')
   and not private.has_permission('collectors.reset_pin')
   and not private.has_permission('roles.manage')
-  and not (public.current_access_context() -> 'permissions' @> '["loans.create","collectors.manage","collectors.reset_pin","roles.manage"]'::jsonb),
-  'Supervisor helper and context exclude admin-only capabilities'
+  and not (
+    public.current_access_context() -> 'permissions'
+      ?| array['loans.create', 'loans.void', 'collectors.manage', 'collectors.reset_pin', 'roles.manage']
+  ),
+  'Supervisor helper and context exclude admin-only capabilities, loan voids included'
 );
 
 set local request.jwt.claim.sub = 'f1000000-0000-0000-0000-000000000001';
