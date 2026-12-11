@@ -51,6 +51,7 @@ function detailWith(installmentCount: number): LoanDetail {
     },
     installments,
     payments: [],
+    lifecycle: { previousLoanId: null, closedAt: null, closeReason: null, voidReversal: null },
   };
 }
 

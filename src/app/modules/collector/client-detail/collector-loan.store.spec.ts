@@ -39,6 +39,7 @@ const detail: LoanDetail = {
   },
   installments: [],
   payments: [],
+  lifecycle: { previousLoanId: null, closedAt: null, closeReason: null, voidReversal: null },
 };
 
 describe('CollectorLoanStore', () => {

@@ -183,6 +183,14 @@ describe('audit labels', () => {
     expect(auditReasonLabel('   ')).toBe('—');
   });
 
+  it('translates the system prefix of a reopened loan and keeps the reason the user wrote', () => {
+    expect(
+      auditReasonLabel(
+        'Loan reopened because its renewal was voided: Renovación registrada por error',
+      ),
+    ).toBe('Préstamo reactivado porque se anuló su renovación: Renovación registrada por error');
+  });
+
   it('names the system when no user made the change', () => {
     expect(auditActorLabel({ actorId: null, actorName: null })).toBe('Sistema');
     expect(auditActorLabel({ actorId: 'admin-1', actorName: 'Rosa Díaz' })).toBe('Rosa Díaz');

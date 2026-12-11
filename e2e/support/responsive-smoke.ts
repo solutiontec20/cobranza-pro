@@ -36,6 +36,7 @@ interface BrowserErrors {
 /** Permissions the default supervisor role does NOT have (admin-only capabilities). */
 const ADMIN_ONLY_PERMISSIONS: readonly AccessPermission[] = [
   'loans.create',
+  'loans.void',
   'collectors.manage',
   'collectors.reset_pin',
   'roles.manage',

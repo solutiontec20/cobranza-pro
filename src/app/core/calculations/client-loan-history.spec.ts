@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { ClientLoanSummary } from '../models/loan.model';
-import { buildClientLoanHistory } from './client-loan-history';
+import { buildClientLoanHistory, currentClientLoanId } from './client-loan-history';
 
 const summary = (overrides: Partial<ClientLoanSummary>): ClientLoanSummary => ({
   id: 'loan',
@@ -105,5 +105,31 @@ describe('buildClientLoanHistory', () => {
 
     expect(current.status).toBe('paid');
     expect(current.balanceKind).toBe('settled');
+  });
+
+  it('never shows a loan voided on this page as paid', () => {
+    const [current] = buildClientLoanHistory(loans, {
+      id: 'loan-3',
+      status: 'voided',
+      totalAmount: 480,
+      balance: 0,
+    });
+
+    expect(current.status).toBe('voided');
+    expect(current.paidAmount).toBe(0);
+    expect(current.balanceKind).toBe('voided');
+  });
+});
+
+describe('currentClientLoanId', () => {
+  it('is the newest loan that is not voided', () => {
+    const history = [
+      summary({ id: 'voided-renewal', status: 'voided', previousLoanId: 'reopened' }),
+      summary({ id: 'reopened', status: 'active' }),
+      summary({ id: 'oldest', status: 'paid' }),
+    ];
+
+    expect(currentClientLoanId(history)).toBe('reopened');
+    expect(currentClientLoanId([summary({ id: 'only', status: 'voided' })])).toBeNull();
   });
 });

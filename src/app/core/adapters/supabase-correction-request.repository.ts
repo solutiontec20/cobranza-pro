@@ -315,6 +315,11 @@ export class SupabaseCorrectionRequestRepository implements CorrectionRequestRep
       ],
       ['loan does not belong to the collector portfolio', 'El préstamo no pertenece a tu cartera.'],
       ['only active loans may be edited or voided', 'Solo se pueden corregir préstamos activos.'],
+      ['only active loans may be voided', 'Solo se puede anular un préstamo activo.'],
+      [
+        'the loan renewed by this loan cannot be reopened',
+        'No se puede reactivar el préstamo que esta renovación reemplazó. Revisá el historial del cliente.',
+      ],
       [
         'only posted payments may be requested',
         'Solo se puede solicitar la anulación de pagos vigentes.',

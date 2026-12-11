@@ -263,6 +263,14 @@ const SYSTEM_REASON_LABELS: Labels = {
   'Void reversal moved to the original cash day': 'Anulación trasladada al día original de caja',
 };
 
+/** System reasons that wrap the reason a user wrote: only the prefix is translated. */
+const SYSTEM_REASON_PREFIXES: ReadonlyArray<readonly [string, string]> = [
+  [
+    'Loan reopened because its renewal was voided: ',
+    'Préstamo reactivado porque se anuló su renovación: ',
+  ],
+];
+
 /** Spanish label of an action code; an unknown code reads as plain words. */
 export function auditActionLabel(action: string): string {
   const known = lookup(ACTION_LABELS, action);
@@ -299,7 +307,12 @@ export function formatAuditValue(field: string, value: unknown, category?: Audit
 export function auditReasonLabel(reason: string | null): string {
   const text = reason?.trim();
   if (!text) return EMPTY_VALUE;
-  return lookup(SYSTEM_REASON_LABELS, text) ?? text;
+
+  const known = lookup(SYSTEM_REASON_LABELS, text);
+  if (known) return known;
+
+  const prefix = SYSTEM_REASON_PREFIXES.find(([english]) => text.startsWith(english));
+  return prefix ? prefix[1] + text.slice(prefix[0].length) : text;
 }
 
 /** Who made the change: a null actor means the system (migrations or processes without a user). */

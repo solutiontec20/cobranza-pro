@@ -17,7 +17,10 @@ import {
   RenewLoanInput,
   RenewLoanResult,
   UpdateLoanInput,
+  VoidLoanInput,
   VoidLoanPaymentInput,
+  VoidLoanPreview,
+  VoidLoanResult,
 } from '../../../core/models/loan.model';
 import { LOAN_REPOSITORY } from '../../../core/repositories/loan.repository';
 
@@ -29,6 +32,7 @@ export class LoansStore {
   private readonly repository = inject(LOAN_REPOSITORY);
   private detailRequestSequence = 0;
   private pageRequestSequence = 0;
+  private voidPreviewRequestSequence = 0;
 
   readonly loans = signal<LoanListItem[]>([]);
   readonly availableClients = signal<LoanClientOption[]>([]);
@@ -43,6 +47,9 @@ export class LoansStore {
   readonly saving = signal(false);
   readonly paying = signal(false);
   readonly voidingPayment = signal(false);
+  readonly voidingLoan = signal(false);
+  readonly voidLoanPreview = signal<VoidLoanPreview | null>(null);
+  readonly loadingVoidLoanPreview = signal(false);
   readonly renewing = signal(false);
   readonly error = signal<string | null>(null);
 
@@ -324,6 +331,58 @@ export class LoansStore {
       return null;
     } finally {
       this.voidingPayment.set(false);
+    }
+  }
+
+  /** Loads what voiding the loan would do; a stale response never replaces a newer one. */
+  async loadVoidLoanPreview(loanId: string): Promise<void> {
+    const request = ++this.voidPreviewRequestSequence;
+    this.voidLoanPreview.set(null);
+    this.loadingVoidLoanPreview.set(true);
+    this.error.set(null);
+
+    try {
+      const preview = await this.repository.getVoidLoanPreview(loanId);
+      if (request === this.voidPreviewRequestSequence) this.voidLoanPreview.set(preview);
+    } catch (error) {
+      if (request === this.voidPreviewRequestSequence) {
+        this.error.set(this.messageFrom(error, 'No se pudo calcular el efecto de la anulación.'));
+      }
+    } finally {
+      if (request === this.voidPreviewRequestSequence) this.loadingVoidLoanPreview.set(false);
+    }
+  }
+
+  async voidLoan(input: VoidLoanInput): Promise<VoidLoanResult | null> {
+    this.voidingLoan.set(true);
+    this.error.set(null);
+
+    try {
+      const result = await this.repository.voidLoan(input);
+      this.voidLoanPreview.set(null);
+
+      try {
+        // The client can take a new loan again, unless a voided renewal reopened the previous one.
+        const [page, clients, detail] = await Promise.all([
+          this.repository.listPage(this.pageQuery()),
+          this.repository.listAvailableClients(),
+          this.repository.getDetail(input.loanId),
+        ]);
+        this.applyPage(page);
+        this.availableClients.set(clients);
+        this.selectedDetail.set(detail);
+      } catch (error) {
+        this.error.set(
+          `El préstamo se anuló, pero no se pudo actualizar la información. ${this.messageFrom(error, '')}`.trim(),
+        );
+      }
+
+      return result;
+    } catch (error) {
+      this.error.set(this.messageFrom(error, 'No se pudo anular el préstamo.'));
+      return null;
+    } finally {
+      this.voidingLoan.set(false);
     }
   }
 

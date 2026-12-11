@@ -53,15 +53,7 @@ export function buildClientLoanHistory(
   viewed: ViewedLoanFigures | null,
 ): ClientLoanHistoryRow[] {
   return loans.map((loan, index) => {
-    const live =
-      viewed && viewed.id === loan.id
-        ? {
-            status: viewed.status,
-            totalAmount: viewed.totalAmount,
-            paidAmount: roundMoney(Math.max(0, viewed.totalAmount - viewed.balance)),
-            remainingAmount: viewed.balance,
-          }
-        : {};
+    const live = viewed && viewed.id === loan.id ? liveFigures(viewed) : {};
     const row = { ...loan, ...live };
 
     return {
@@ -73,4 +65,24 @@ export function buildClientLoanHistory(
       statusSeverity: statusSeverity(row.status),
     };
   });
+}
+
+function liveFigures(viewed: ViewedLoanFigures): Partial<ClientLoanSummary> {
+  // A voided loan shows no balance, but nothing was paid either: keep the history's amounts.
+  if (viewed.status === 'voided') return { status: viewed.status };
+
+  return {
+    status: viewed.status,
+    totalAmount: viewed.totalAmount,
+    paidAmount: roundMoney(Math.max(0, viewed.totalAmount - viewed.balance)),
+    remainingAmount: viewed.balance,
+  };
+}
+
+/**
+ * The loan the collector's client page works with: the newest one that is not voided, the same
+ * rule the repository applies when it opens that page.
+ */
+export function currentClientLoanId(loans: readonly ClientLoanSummary[]): string | null {
+  return loans.find((loan) => loan.status !== 'voided')?.id ?? null;
 }

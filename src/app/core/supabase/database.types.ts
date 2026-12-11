@@ -1307,6 +1307,29 @@ export type Database = {
           total_amount: number;
         }[];
       };
+      admin_void_loan: {
+        Args: { p_loan_id: string; p_reason: string };
+        Returns: {
+          closed_request_count: number;
+          loan_id: string;
+          reopened_loan_id: string;
+          reopened_loan_status: Database['public']['Enums']['loan_status'];
+          reversed_amount: number;
+        }[];
+      };
+      admin_void_loan_preview: {
+        Args: { p_loan_id: string };
+        Returns: {
+          cash_business_date: string;
+          cash_collector_name: string;
+          disbursed_on: string;
+          loan_id: string;
+          pending_request_count: number;
+          previous_loan_id: string;
+          previous_loan_outstanding: number;
+          reversed_amount: number;
+        }[];
+      };
       collector_create_customer_loan: {
         Args: {
           p_address: string;

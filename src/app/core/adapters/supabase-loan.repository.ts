@@ -3,6 +3,7 @@ import { SupabaseClient } from '@supabase/supabase-js';
 
 import { currentLimaDate, parseDateValue } from '../calculations/date-time';
 import { calculateLoanPaymentSummary } from '../calculations/loan-payment-calculations';
+import { roundMoney } from '../calculations/money';
 import { AppError } from '../errors/app-error';
 import {
   BulkVoidLoanPaymentsInput,
@@ -18,13 +19,17 @@ import {
   LoanListPage,
   LoanListQuery,
   LoanListItem,
+  LoanVoidReversal,
   RegisterLoanPaymentInput,
   RegisterLoanPaymentResult,
   RenewLoanInput,
   RenewLoanResult,
   UpdateLoanInput,
+  VoidLoanInput,
   VoidLoanPaymentInput,
   VoidLoanPaymentResult,
+  VoidLoanPreview,
+  VoidLoanResult,
 } from '../models/loan.model';
 import { LoanRepository } from '../repositories/loan.repository';
 import { Database } from '../supabase/database.types';
@@ -36,6 +41,9 @@ type RegisterPaymentRow = Database['public']['Functions']['register_payment']['R
 type RenewLoanRow = Database['public']['Functions']['renew_loan']['Returns'][number];
 type VoidPaymentRow = Database['public']['Functions']['void_payment']['Returns'][number];
 type BulkVoidPaymentsRow = Database['public']['Functions']['void_payments_bulk']['Returns'][number];
+type VoidLoanRow = Database['public']['Functions']['admin_void_loan']['Returns'][number];
+type VoidLoanPreviewRow =
+  Database['public']['Functions']['admin_void_loan_preview']['Returns'][number];
 type LoanPageRow = Database['public']['Functions']['admin_list_loans_page']['Returns'][number];
 type CollectorRow = Database['public']['Functions']['admin_list_collectors']['Returns'][number];
 
@@ -208,6 +216,9 @@ export class SupabaseLoanRepository implements LoanRepository {
         started_on,
         status,
         created_at,
+        previous_loan_id,
+        closed_at,
+        close_reason,
         customer:customers!loans_customer_id_fkey (
           id,
           document_number,
@@ -262,11 +273,14 @@ export class SupabaseLoanRepository implements LoanRepository {
       throw this.toAppError(paymentsResult.error, 'No se pudo cargar el historial de pagos.');
     }
 
-    if (installments.length === 0) {
+    const row = loanResult.data;
+    const voided = row.status === 'voided';
+
+    // Voiding a loan supersedes its whole schedule; any other loan must still have one.
+    if (installments.length === 0 && !voided) {
       throw new AppError('SUPABASE_RPC', 'El préstamo no tiene un cronograma activo.');
     }
 
-    const row = loanResult.data;
     const customer = row.customer;
     const collector = customer?.collector;
 
@@ -295,10 +309,11 @@ export class SupabaseLoanRepository implements LoanRepository {
         voidReason: payment.void_reason,
       };
     });
-    const balance = calculateLoanPaymentSummary(
-      Number(row.total_amount),
-      payments,
-    ).remainingBalance;
+    // A voided loan owes nothing, even though its payments were voided first.
+    const balance = voided
+      ? 0
+      : calculateLoanPaymentSummary(Number(row.total_amount), payments).remainingBalance;
+    const voidReversal = voided ? await this.getVoidReversal(loanId) : null;
 
     return {
       loan: {
@@ -311,7 +326,9 @@ export class SupabaseLoanRepository implements LoanRepository {
         principal: Number(row.principal_amount),
         interestRate: Number(row.interest_rate_percent),
         totalAmount: Number(row.total_amount),
-        installmentAmount: installments[0].scheduledAmount,
+        installmentAmount:
+          installments[0]?.scheduledAmount ??
+          roundMoney(Number(row.total_amount) / Number(row.installment_count)),
         installmentCount: Number(row.installment_count),
         frequency: row.frequency,
         balance,
@@ -332,6 +349,45 @@ export class SupabaseLoanRepository implements LoanRepository {
       },
       installments,
       payments,
+      lifecycle: {
+        previousLoanId: row.previous_loan_id,
+        closedAt: row.closed_at,
+        closeReason: row.close_reason,
+        voidReversal,
+      },
+    };
+  }
+
+  /** The cash a void gave back, as booked in the ledger (`loan_void` inflow). */
+  private async getVoidReversal(loanId: string): Promise<LoanVoidReversal | null> {
+    const { data, error } = await this.supabase
+      .from('cash_movements')
+      .select(
+        `
+        amount,
+        business_date,
+        collector:profiles!cash_movements_collector_id_fkey (
+          full_name
+        )
+      `,
+      )
+      .eq('loan_id', loanId)
+      .eq('movement_type', 'loan_void')
+      .eq('direction', 'inflow')
+      .order('occurred_at', { ascending: false })
+      .limit(1)
+      .maybeSingle();
+
+    if (error) {
+      throw this.toAppError(error, 'No se pudo cargar la anulación del préstamo.');
+    }
+
+    if (!data?.collector) return null;
+
+    return {
+      amount: Number(data.amount),
+      businessDate: data.business_date,
+      collectorName: data.collector.full_name,
     };
   }
 
@@ -520,6 +576,57 @@ export class SupabaseLoanRepository implements LoanRepository {
       voidedCount: Number(row.voided_count),
       voidedAmount: Number(row.voided_amount),
       remainingBalance: Number(row.remaining_balance),
+    };
+  }
+
+  async getVoidLoanPreview(loanId: string): Promise<VoidLoanPreview> {
+    const { data, error } = await this.supabase.rpc('admin_void_loan_preview', {
+      p_loan_id: loanId,
+    });
+
+    if (error) {
+      throw this.voidLoanError(error);
+    }
+
+    const row: VoidLoanPreviewRow | undefined = data?.[0];
+    if (!row) {
+      throw new AppError('SUPABASE_RPC', 'No se pudo calcular el efecto de la anulación.');
+    }
+
+    return {
+      loanId: row.loan_id,
+      reversedAmount: Number(row.reversed_amount),
+      cashCollectorName: row.cash_collector_name ?? null,
+      disbursedOn: row.disbursed_on ?? null,
+      cashBusinessDate: row.cash_business_date ?? null,
+      previousLoanId: row.previous_loan_id ?? null,
+      // The database only sends an outstanding balance for renewals.
+      previousLoanOutstanding: row.previous_loan_id ? Number(row.previous_loan_outstanding) : null,
+      pendingRequestCount: Number(row.pending_request_count),
+    };
+  }
+
+  async voidLoan(input: VoidLoanInput): Promise<VoidLoanResult> {
+    const { data, error } = await this.supabase.rpc('admin_void_loan', {
+      p_loan_id: input.loanId,
+      p_reason: input.reason.trim(),
+    });
+
+    if (error) {
+      throw this.voidLoanError(error);
+    }
+
+    const row: VoidLoanRow | undefined = data?.[0];
+    if (!row) {
+      throw new AppError('SUPABASE_RPC', 'La anulación no devolvió una confirmación.');
+    }
+
+    return {
+      loanId: row.loan_id,
+      reversedAmount: Number(row.reversed_amount),
+      reopenedLoanId: row.reopened_loan_id ?? null,
+      reopenedLoanStatus: row.reopened_loan_status ?? null,
+      closedRequestCount: Number(row.closed_request_count),
     };
   }
 
@@ -860,6 +967,51 @@ export class SupabaseLoanRepository implements LoanRepository {
     }
 
     return this.toAppError(error, 'No se pudieron anular los pagos seleccionados.');
+  }
+
+  private voidLoanError(error: unknown): AppError {
+    const message = this.errorMessage(error);
+
+    if (message.includes('Loans with posted payments cannot be voided')) {
+      return new AppError(
+        'VALIDATION',
+        'El préstamo tiene pagos vigentes. Anulá primero los pagos y después el préstamo.',
+        error,
+      );
+    }
+
+    if (message.includes('Only active loans may be voided')) {
+      return new AppError('VALIDATION', 'Solo se puede anular un préstamo activo.', error);
+    }
+
+    if (message.includes('The loan renewed by this loan cannot be reopened')) {
+      return new AppError(
+        'VALIDATION',
+        'No se puede reactivar el préstamo que esta renovación reemplazó. Revisá el historial del cliente.',
+        error,
+      );
+    }
+
+    if (
+      message.includes('Loan disbursement has already been reversed') ||
+      message.includes('cash movement is inconsistent')
+    ) {
+      return new AppError(
+        'VALIDATION',
+        'El desembolso de este préstamo no coincide con la caja. Revisalo antes de anularlo.',
+        error,
+      );
+    }
+
+    if (message.includes('Void reason must contain between 5 and 1000 characters')) {
+      return new AppError('VALIDATION', 'El motivo debe tener entre 5 y 1000 caracteres.', error);
+    }
+
+    if (message.includes('Loan not found')) {
+      return new AppError('VALIDATION', 'No se encontró el préstamo.', error);
+    }
+
+    return this.toAppError(error, 'No se pudo anular el préstamo.');
   }
 
   private toAppError(error: unknown, fallbackMessage: string): AppError {

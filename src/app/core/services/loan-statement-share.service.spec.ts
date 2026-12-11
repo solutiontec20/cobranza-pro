@@ -35,6 +35,7 @@ const detail = {
   },
   installments: [],
   payments: [],
+  lifecycle: { previousLoanId: null, closedAt: null, closeReason: null, voidReversal: null },
 } satisfies LoanDetail;
 
 const ISSUED_AT = new Date('2026-11-26T22:40:00Z');

@@ -121,6 +121,25 @@ export interface LoanDetail {
   client: LoanDetailClient;
   installments: LoanInstallment[];
   payments: LoanPaymentRecord[];
+  lifecycle: LoanLifecycle;
+}
+
+/** How the loan ended. */
+export interface LoanLifecycle {
+  /** The loan this one renewed. */
+  previousLoanId: string | null;
+  /** Set once the loan is paid, renewed or voided. */
+  closedAt: string | null;
+  closeReason: string | null;
+  /** Cash a void gave back, from the ledger. Null unless the voided loan had a disbursement. */
+  voidReversal: LoanVoidReversal | null;
+}
+
+export interface LoanVoidReversal {
+  amount: number;
+  /** Cash day (`YYYY-MM-DD`) the reversal counts on. */
+  businessDate: string;
+  collectorName: string;
 }
 
 /** One loan of a client, with the amounts paid by posted payments (voided ones never count). */
@@ -228,4 +247,38 @@ export interface BulkVoidLoanPaymentsResult {
   voidedCount: number;
   voidedAmount: number;
   remainingBalance: number;
+}
+
+export interface VoidLoanInput {
+  loanId: string;
+  reason: string;
+}
+
+/** What voiding the loan would do, computed by the database from the ledger. */
+export interface VoidLoanPreview {
+  loanId: string;
+  /** Disbursed cash that goes back; 0 when the ledger has no disbursement for the loan. */
+  reversedAmount: number;
+  /** Collector who received the disbursement, whose cash gets it back. */
+  cashCollectorName: string | null;
+  /** Cash day of the disbursement (`YYYY-MM-DD`). */
+  disbursedOn: string | null;
+  /** Cash day the reversal will count on: today when the disbursement day is already validated. */
+  cashBusinessDate: string | null;
+  /** When the loan is a renewal: the loan it replaced and what that loan still owes. */
+  previousLoanId: string | null;
+  previousLoanOutstanding: number | null;
+  /** Pending correction requests the void will close. */
+  pendingRequestCount: number;
+}
+
+export interface VoidLoanResult {
+  loanId: string;
+  /** Disbursed cash that went back to the collector's cash day. */
+  reversedAmount: number;
+  /** When the voided loan was a renewal: the loan it had replaced, reopened with its balance. */
+  reopenedLoanId: string | null;
+  reopenedLoanStatus: LoanStatus | null;
+  /** Pending correction requests of the loan that the void closed. */
+  closedRequestCount: number;
 }
