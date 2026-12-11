@@ -38,24 +38,28 @@ import { PenCurrency } from '../../pipes/pen-currency';
           </div>
         </header>
 
-        <!-- Rows when the card is narrow, three columns once each amount fits its cell. -->
-        <dl class="mt-4 grid grid-cols-1 divide-y divide-surface-200 rounded-lg bg-surface-50 py-1 @sm:grid-cols-3 @sm:divide-x @sm:divide-y-0 @sm:py-3 dark:divide-surface-700 dark:bg-surface-800/70">
-          <div class="flex items-baseline justify-between gap-3 px-3 py-2 @sm:block @sm:py-0">
+        <!--
+          Rows until the three amounts fit side by side. ch is the width of a digit in the font the
+          device actually uses (Inter is not loaded), so wide fonts switch later. 48ch fits a
+          five-digit balance in Roboto, Segoe UI, Arial, Inter, Noto Sans, DejaVu Sans and Verdana.
+        -->
+        <dl class="mt-4 grid grid-cols-1 divide-y divide-surface-200 rounded-lg bg-surface-50 py-1 @min-[48ch]:grid-cols-3 @min-[48ch]:divide-x @min-[48ch]:divide-y-0 @min-[48ch]:py-3 dark:divide-surface-700 dark:bg-surface-800/70">
+          <div class="flex items-baseline justify-between gap-3 px-3 py-2 @min-[48ch]:block @min-[48ch]:py-0">
             <dt class="text-xs text-surface-500 dark:text-surface-400">Cuota</dt>
-            <dd class="m-0 font-semibold tabular-nums text-surface-950 @sm:mt-1 dark:text-surface-0">
+            <dd class="m-0 font-semibold tabular-nums text-surface-950 @min-[48ch]:mt-1 dark:text-surface-0">
               {{ client().installmentAmount | penCurrency }}
             </dd>
           </div>
-          <div class="flex items-baseline justify-between gap-3 px-3 py-2 @sm:block @sm:py-0">
+          <div class="flex items-baseline justify-between gap-3 px-3 py-2 @min-[48ch]:block @min-[48ch]:py-0">
             <dt class="text-xs text-surface-500 dark:text-surface-400">Saldo</dt>
-            <dd class="m-0 font-semibold tabular-nums text-surface-950 @sm:mt-1 dark:text-surface-0">
+            <dd class="m-0 font-semibold tabular-nums text-surface-950 @min-[48ch]:mt-1 dark:text-surface-0">
               {{ client().balance | penCurrency }}
             </dd>
           </div>
-          <div class="flex items-baseline justify-between gap-3 px-3 py-2 @sm:block @sm:py-0">
+          <div class="flex items-baseline justify-between gap-3 px-3 py-2 @min-[48ch]:block @min-[48ch]:py-0">
             <dt class="text-xs text-surface-500 dark:text-surface-400">Atraso</dt>
             <dd
-              class="m-0 font-semibold tabular-nums @sm:mt-1"
+              class="m-0 font-semibold tabular-nums @min-[48ch]:mt-1"
               [class.text-red-600]="client().risk === 'defaulted'"
               [class.text-orange-600]="client().risk === 'late'"
               [class.text-yellow-700]="client().risk === 'warning'"

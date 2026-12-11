@@ -355,27 +355,30 @@
                     [value]="getInstallmentLabel(inst.status)"
                   />
                 </div>
-                <!-- Rows on very narrow screens, three columns once a 4-digit amount fits. -->
+                <!--
+                  Rows until three four-digit amounts fit side by side. ch is the width of a digit
+                  in the font the device actually uses, so wide fonts switch later.
+                -->
                 <dl
-                  class="mt-3 grid grid-cols-1 gap-1 border-t border-surface-200 pt-3 text-sm @min-[14.5rem]:grid-cols-3 @min-[14.5rem]:gap-2 dark:border-surface-700"
+                  class="mt-3 grid grid-cols-1 gap-1 border-t border-surface-200 pt-3 text-sm @min-[32ch]:grid-cols-3 @min-[32ch]:gap-2 dark:border-surface-700"
                 >
-                  <div class="flex items-baseline justify-between gap-3 @min-[14.5rem]:block">
+                  <div class="flex items-baseline justify-between gap-3 @min-[32ch]:block">
                     <dt class="text-surface-500">Esperado</dt>
-                    <dd class="m-0 font-semibold tabular-nums @min-[14.5rem]:mt-1">
+                    <dd class="m-0 font-semibold tabular-nums @min-[32ch]:mt-1">
                       {{ inst.scheduledAmount | penCurrency }}
                     </dd>
                   </div>
-                  <div class="flex items-baseline justify-between gap-3 @min-[14.5rem]:block">
+                  <div class="flex items-baseline justify-between gap-3 @min-[32ch]:block">
                     <dt class="text-surface-500">Pagado</dt>
                     <dd
-                      class="m-0 font-semibold text-green-700 tabular-nums @min-[14.5rem]:mt-1 dark:text-green-400"
+                      class="m-0 font-semibold text-green-700 tabular-nums @min-[32ch]:mt-1 dark:text-green-400"
                     >
                       {{ inst.paidAmount | penCurrency }}
                     </dd>
                   </div>
-                  <div class="flex items-baseline justify-between gap-3 @min-[14.5rem]:block">
+                  <div class="flex items-baseline justify-between gap-3 @min-[32ch]:block">
                     <dt class="text-surface-500">Saldo</dt>
-                    <dd class="m-0 font-semibold tabular-nums @min-[14.5rem]:mt-1">
+                    <dd class="m-0 font-semibold tabular-nums @min-[32ch]:mt-1">
                       {{ inst.outstandingAmount | penCurrency }}
                     </dd>
                   </div>
